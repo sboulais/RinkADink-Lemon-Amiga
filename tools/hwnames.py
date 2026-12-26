@@ -1,0 +1,32 @@
+"""One-line descriptions of the hardware registers, for the hardware.i that mksrc.py writes."""
+REG_TEXT = {
+    "BLTDDAT": "blitter result, early read", "DMACONR": "DMA control, read (bit 14: blitter busy)",
+    "VPOSR": "beam position: bit 8 of the line, chip ID", "VHPOSR": "beam position: line, column",
+    "JOY0DAT": "mouse counters", "ADKCONR": "audio and disk control, read",
+    "POTGOR": "bit 10: right mouse button", "INTENAR": "interrupt enable, read",
+    "INTREQR": "interrupt requests, read", "DSKPTH": "disk DMA pointer",
+    "DSKLEN": "disk DMA length and direction, write twice to start", "DSKBYTR": "disk byte and status",
+    "POTGO": "pot port control", "COPCON": "copper danger bit", "BLTCON0": "A shift, channels, minterm",
+    "BLTCON1": "B shift, fill, line and direction flags", "BLTAFWM": "mask of the first word of A",
+    "BLTALWM": "mask of the last word of A", "BLTSIZE": "height<<6+width in words, starts the blitter",
+    "BLTADAT": "channel A data", "BLTBDAT": "channel B data", "BLTCDAT": "channel C data",
+    "DENISEID": "Denise/Lisa identification", "DSKSYNC": "disk sync word",
+    "COP1LCH": "copper list 1", "COP2LCH": "copper list 2", "COPJMP1": "restart the copper at list 1",
+    "COPJMP2": "restart the copper at list 2", "DIWSTRT": "display window start",
+    "DIWSTOP": "display window stop", "DDFSTRT": "bitplane fetch start", "DDFSTOP": "bitplane fetch stop",
+    "DMACON": "DMA control, write", "INTENA": "interrupt enable, write",
+    "INTREQ": "interrupt requests, write", "ADKCON": "audio and disk control, write",
+    "BPLCON0": "number of bitplanes, modes", "BPLCON1": "horizontal scroll", "BPLCON2": "priorities",
+    "BPLCON3": "AGA only", "BPLCON4": "AGA only", "FMODE": "AGA only: fetch mode",
+    "BPL1MOD": "modulo of the odd planes", "BPL2MOD": "modulo of the even planes",
+    "CLXCON": "collision control", "SERDATR": "serial port, read", "CLXDAT": "collision data"}
+CIA_TEXT = {
+    "CIAAPRA": "6: left button, 5: drive ready, 4: track 0, 3: protected, 2: disk changed",
+    "CIABPRB": "drive motor, select, side, direction, step", "CIAASDR": "keyboard",
+    "CIAAICR": "interrupt control", "CIAACRA": "timer A control", "CIAACRB": "timer B control",
+    "CIAATBLO": "timer B, low byte", "CIAATBHI": "timer B, high byte",
+    "CIAATALO": "timer A, low byte", "CIAATAHI": "timer A, high byte",
+    "CIABTALO": "timer A, low byte", "CIABTAHI": "timer A, high byte",
+    "CIABTBLO": "timer B, low byte", "CIABTBHI": "timer B, high byte",
+    "CIABCRA": "timer A control", "CIABCRB": "timer B control",
+    "CIABICR": "interrupt control", "CIABPRA": "serial and parallel control lines"}

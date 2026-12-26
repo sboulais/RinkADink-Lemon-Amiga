@@ -1,0 +1,280 @@
+const ch_note 0 | instrument.b, note.b, effect.b, parameter.b
+const ch_fx 2 | effect, low nibble
+const ch_param 3 | its parameter
+const ch_start 4 | start of the sample
+const ch_length 8 | its length in words
+const ch_loop $a | start of the loop
+const ch_looplen $e | length of the loop
+const ch_period $10
+const ch_finetune $12
+const ch_volume $13
+const ch_dma $14 | DMA bit of the channel
+const ch_portspeed $16 | tone portamento: speed
+const ch_target $18 | and the period to reach
+const ch_vibrato $1a | speed and depth
+const ch_vibpos $1b
+const ch_tremolo $1c
+const ch_trempos $1d
+const ch_offset $20 | last sample offset
+const ch_repeat $28 | -n: the same note data for n rows
+const ch_tuning $2a | offset into the period table
+const CHSIZE $2c
+const mod_pos $1b2 | position in the song * 4
+const mod_len $1b4 | length of the song * 4
+const mod_rows $1b6 | rows left in the pattern
+const mod_speed $1b8
+const mod_tick $1b9
+const mod_ptr $1ba | next row
+const mod_timer $1be | $19: an effect needs the timer interrupt
+const mod_song $1c0 | offsets of the patterns, in play order
+fields +0 +88 a0 1b2=mod_pos 1b4=mod_len 1b6=mod_rows 1b8=mod_speed 1b9=mod_tick 1ba=mod_ptr 1be=mod_timer 1c0=mod_song
+fields +aa +19a a0 1b2=mod_pos 1b4=mod_len 1b6=mod_rows 1b8=mod_speed 1b9=mod_tick 1ba=mod_ptr 1be=mod_timer 1c0=mod_song
+fields +8a8 +bb6 a0 1b2=mod_pos 1b4=mod_len 1b6=mod_rows 1b8=mod_speed 1b9=mod_tick 1ba=mod_ptr 1be=mod_timer 1c0=mod_song
+fields +168 +17c a1 2=ch_fx 3=ch_param
+fields +32c +bb6 a1 0=ch_note 1=ch_note+1 2=ch_fx 3=ch_param 4=ch_start 8=ch_length a=ch_loop e=ch_looplen 10=ch_period 12=ch_finetune 13=ch_volume 14=ch_dma 16=ch_portspeed 18=ch_target 1a=ch_vibrato 1b=ch_vibpos 1c=ch_tremolo 1d=ch_trempos 20=ch_offset 28=ch_repeat 2a=ch_tuning
+smc +9a OldLevel2 | the old vector is patched in here
+smc +13a SongLength | length of the song, patched
+# =
+# Music.  A ProTracker module squeezed by a packer (the layout is the one of the
+# Pha Packer): 31 instruments of 14 bytes, the player's variables, the offsets of
+# 128 patterns.  A row of a pattern is 4 bytes per channel, and a negative word
+# -n behind it means "the same for the n next rows".
+#
+# The replay routine does not waste any time in waiting for the sound DMA: timer A
+# of CIA A gives a level 2 interrupt that switches the channels on, and a second
+# one that sets the loop pointers.
++0 StartMusic code
++0.3 ; the song length goes right into
++0.4 ; the replay code
++0.7 ; first pattern
++30 ; keep the old level 2 vector
++38 ; our own instead
++40 ; all CIA A interrupts off
++46.1 ; timer A: one shot, stopped
++46.2 ; $180 = 384 ticks, 0.5 ms
++66 .pending code
++70 ; timer A only
++7e ; filter (and power LED) dark
+# Not used: the music never stops in this demo.
++88 StopMusic code
+# Called once per frame.
++aa PlayMusic code
++c0 PlayRow code
++c0.1 ; not yet: effects only
++c0.2 ; a new row
++c0.3 ; DMA bits, with the SET bit
++f8.4 ; DMA on in 0.1 ms or so
++110 ; 64 rows per pattern
++138 ; end of the song?
++140 ; yes: from the beginning
++144 .samepos code
++144 ; pointer to the next pattern
++156 .samepat code
++15e PlayEffects code
++168 .channel code
++168 ; effect number
++178 ; parameter in d1
++18c ; a note was triggered?
+# Offsets of the routines for the effects 0-F, between the rows.
++19a EffectTable w 2
+# Level 2 interrupt, first time: sound DMA on.
++1ba MusicInt1 code
++1ba.1 ; again a bit later
++1ba.2 ; the vector: next time MusicInt2
++1ba.3 ; DMA on
+# Second time: the samples have started, now set the loops.
++1e2 MusicInt2 code
++1e2.1 ; back to MusicInt1
++23a DmaBits w
++23c Channel1 w 11
++268 Channel2 w 11
++294 Channel3 w 11
++2c0 Channel4 w 11
++2ec InstrumentTable w 8 | offset of the 31 headers, from 14
+# One channel: a1 = its variables, a5 = its audio registers, a2 = pattern data.
++32c PlayNote code
++32c.1 ; same data as before?
++32c.3 ; a repeat counter?
++33e .data code
++33e ; instrument
++33e.6 ; its header
++352 ; start
++352.3 ; length
++352.4 ; finetune
++352.5 ; volume
++370 ; loop
++382 .noloop code
++392 .noinstr code
++392 ; note
++392.4 ; effect
++392.6 ; period
++3ac ; 3 and 5: tone portamento, do not
++3ae.1 ; start the note
++3b6.1 ; 9: sample offset
++3c2 .start code
++3c2.2 ; ED: delayed note
++3c2.5 ; collect the DMA bits
++3da ; stop the channel,
++3de ; set the start and the length
++3e8 .nonote code
++3e8.1 ; effects that work on the first tick
+# The same for the row itself.
++406 RowTable w 2
++426 NoteDone code
++428 Periods w 12 | 16 finetunes * 36 notes
+# 0xy: arpeggio.
++8a8 Arpeggio code
++8b6.2 ; which one of the 3 notes?
++8d0 .second code
++8da .first code
++8e0 .search code
++8fa .loop code
++908 .none code
++90a .set code
+# 1xx: slide up.
++910 SlideUp code
++922 .ok code
+# 2xx: slide down.
++92a SlideDown code
++93c .ok code
++944 SetTarget code | new note for a tone portamento
+# 5xy: tone portamento and volume slide.
++94a PortaVolume code
+# 3xx: tone portamento.
++950 Portamento code
++956 .same code
++96e .up code
++972 .check code
++97c .set code
++982 .done code
+# 4xy: vibrato.
++984 Vibrato code
++98a VibratoOn code
++9b0 .positive code
+# 7xy: tremolo.
++9c4 Tremolo code
++9ca .same code
++9f0 .positive code
++9fa .max code
++a02 .set code
++a12 VibratoSine b 8 | half a period
+# 6xy: vibrato and volume slide.
++a32 VibratoVolume code
+# Axy: volume slide.
++a36 VolumeSlide code
++a3c VolumeUp code | (EAx: fine slide up)
++a50 VolumeDown code
++a5e VolumeSet code
+# Cxx: set the volume.
++a66 SetVolume code
+# Bxx: jump to another position.
++a70 PositionJump code
+# Dxx: pattern break.  The parameter is ignored: always to row 0.
++a78 PatternBreak code
+# Fxx: speed, in frames.
++a7e SetSpeed code
+# 9xx: start further in the sample.
++a84 SampleOffset code
++a90 .same code
+# Exy: extended effects, between the rows.
++aa4 Extended code
++ab6 ExtendedTable w 2
+# Exy on the row itself.
++ad6 RowExtended code
++ae8 RowExtTable w 2
+# E0x: filter on or off.
++b08 SetFilter code
+# E5x: finetune.
++b1a SetFinetune code
+# EBx: fine volume slide down.
++b28 FineVolDown code
+# ECx: cut the note.
++b2e NoteCut code
++b44 .done code
+# E9x: play the note again and again.
++b46 Retrigger code
++b46.4 ; time for it?
++b78 ; the timer interrupt sets the DMA
++b7e .done code
+# EDx: delay the note.
++b80 NoteDelay code
++bb2 .done code
++bb4 NoEffect code
+
+word +19a Arpeggio-EffectTable
+word +19c SlideUp-EffectTable
+word +19e SlideDown-EffectTable
+word +1a0 Portamento-EffectTable
+word +1a2 Vibrato-EffectTable
+word +1a4 PortaVolume-EffectTable
+word +1a6 VibratoVolume-EffectTable
+word +1a8 Tremolo-EffectTable
+word +1aa NoEffect-EffectTable
+word +1ac NoEffect-EffectTable
+word +1ae VolumeSlide-EffectTable
+word +1b0 NoEffect-EffectTable
+word +1b2 NoEffect-EffectTable
+word +1b4 NoEffect-EffectTable
+word +1b6 Extended-EffectTable
+word +1b8 NoEffect-EffectTable
+word +406 NoEffect-RowTable
+word +408 NoEffect-RowTable
+word +40a NoEffect-RowTable
+word +40c Portamento-RowTable
+word +40e NoEffect-RowTable
+word +410 Portamento-RowTable
+word +412 VibratoVolume-RowTable
+word +414 NoEffect-RowTable
+word +416 NoEffect-RowTable
+word +418 NoEffect-RowTable
+word +41a NoEffect-RowTable
+word +41c PositionJump-RowTable
+word +41e SetVolume-RowTable
+word +420 PatternBreak-RowTable
+word +422 RowExtended-RowTable
+word +424 SetSpeed-RowTable
+word +ab6 SetFilter-ExtendedTable
+word +ab8 NoEffect-ExtendedTable
+word +aba NoEffect-ExtendedTable
+word +abc NoEffect-ExtendedTable
+word +abe NoEffect-ExtendedTable
+word +ac0 SetFinetune-ExtendedTable
+word +ac2 NoEffect-ExtendedTable
+word +ac4 NoEffect-ExtendedTable
+word +ac6 NoEffect-ExtendedTable
+word +ac8 Retrigger-ExtendedTable
+word +aca NoEffect-ExtendedTable
+word +acc NoEffect-ExtendedTable
+word +ace NoteCut-ExtendedTable
+word +ad0 NoteDelay-ExtendedTable
+word +ad2 NoEffect-ExtendedTable
+word +ad4 NoEffect-ExtendedTable
+word +ae8 SetFilter-RowExtTable
+word +aea SlideUp-RowExtTable
+word +aec SlideDown-RowExtTable
+word +aee NoEffect-RowExtTable
+word +af0 NoEffect-RowExtTable
+word +af2 SetFinetune-RowExtTable
+word +af4 NoEffect-RowExtTable
+word +af6 NoEffect-RowExtTable
+word +af8 NoEffect-RowExtTable
+word +afa Retrigger-RowExtTable
+word +afc VolumeUp-RowExtTable
+word +afe FineVolDown-RowExtTable
+word +b00 NoteCut-RowExtTable
+word +b02 NoteDelay-RowExtTable
+word +b04 NoEffect-RowExtTable
+word +b06 NoEffect-RowExtTable
+word +3a8 Periods-2(pc,d2.w)
+word +11c Channel1+ch_repeat
+word +122 Channel2+ch_repeat
+word +128 Channel3+ch_repeat
+word +12e Channel4+ch_repeat
+word +1f2 Channel1+ch_loop(pc)
+word +1fa Channel2+ch_loop(pc)
+word +202 Channel3+ch_loop(pc)
+word +20a Channel4+ch_loop(pc)
+word +212 Channel1+ch_looplen(pc)
+word +21a Channel2+ch_looplen(pc)
+word +222 Channel3+ch_looplen(pc)
+word +22a Channel4+ch_looplen(pc)

@@ -1,0 +1,7 @@
+# A vertical line in the very last column, from d1 to d3.
++0 DrawBorder{S} code
++8 .down code
++8.5 ; last word of the line
++1e ; vertical: that is simple
++26 .wait code
++52 .none code

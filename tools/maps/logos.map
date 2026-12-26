@@ -1,0 +1,554 @@
+output logos.s
+title Logos: LEMON. presents RINK A DINK
+include hardware.i
+entry 3c000
+equ LOGO 60000 | LEMON. logo, 4 planes: 8 sizes of 100 lines
+equ LOGO2 68000
+equ LOGO3 70000
+equ LOGO4 78000
+equ SCREEN 54d2c | free memory behind this part, used by all of the effects
+equ BLINDLINE 5653c | the wide line of the blinds
+expr 57d4c SCREEN+$3020
+expr 54d58 SCREEN+44
+expr 561a0 SCREEN+44+1*118*44
+expr 575e8 SCREEN+44+2*118*44
+expr 58a30 SCREEN+44+3*118*44
+expr 56538 BLINDLINE-4
+expr 565a8 BLINDLINE+108
+lib fade 3c182
+lib rotate 3cbaa S=
+lib polyhead 3d17c S= BPL=44
+rept 3d1ba 11
+3d1d0 ; the first point again
+lib clip 3d1de S=
+lib cliptail 3d350 S=
+lib line 3d3a0 S= DRAW=Screen2
+lib border 3d450 S=
+lib fill 3d4a4 S=
+lib polyvar 3d4de S=
+3d81a Points w 3 | x,y,z
+3d862 PointPairs w 2 | lines as pairs of points: not used
+3d892 LineTable w 8 | offsets of the lines
+lib vbl 3ee1c
+# Seven small effects in a row, one routine each.  The loader has unpacked this part
+# itself, and the main program calls it as soon as the tables and the logo have been
+# loaded.
+3c000 Logos code
+3c000.1 ; where to find everything
+3c01c.1 ; start with the empty logo screen
+3c03a # All the colour fades are calculated in advance.
+3c03a ; black -> grey logo
+3c050.1 ; brown logo -> flat purple
+3c06a.1 ; grey logo -> brown logo
+3c084.1 ; RINK A DINK -> black, all of it
+3c0a2.1 ; purple -> "RINK"
+3c0bc.2 ; purple -> "A"
+3c0de.1 ; purple -> "DINK"
+3c100 ; (this one is never used)
+3c11e .wait25 code
+3c11e.2 ; exactly in time
+3c128 .toolate code
+3c128 ; too slow: black flash until the
+3c128.1 ; left button is pressed
+3c138 .intime code
+3c138 ; the logo appears
+3c144 .wait75 code
+3c144.2 ; it turns away
+3c144.3 ; rotating star
+3c144.4 ; "PRESENTS"
+3c144.5 ; the green borders leave
+3c144.6 ; coloured blocks
+3c160 ; blinds
+3c160.1 ; RINK A DINK
+3c16e ExtMem zero | extra memory: animation of "PRESENTS"
+3c172 FrameRoutine zero
+3c176 FramePtr zero | pointer to the frame counter
+3c17a UnpackPtr zero | (not used here)
+3c17e DiskPtr zero | (nor this one)
+# Random numbers.  A 32-bit shift register with feedback, shifted as many times as
+# the wanted number has bits.
+#   d0 = maximum -> d0 = 0 to maximum
+3c25e Random code
+3c26c .shift code
+3c26c.2 ; feedback
+3c276 .next code
+3c276.5 ; maximum $ffff: all the 16 bits
+3c288 .scale code
+3c288 ; 0 to 65535 -> 0 to maximum
+3c28a .done code
+3c292 Seed l
+# A line with a pattern into the mask of the LEMON. logo.  One dot per scanline, as
+# the blitter fills the mask afterwards.   d0,d1 - d2,d3
+3c296 PatternLine code
+3c29e .down code
+3c2a8 .notpoint code
+3c2a8.1 ; 40 bytes per line
+3c2c2 .right code
+3c2ca .flat code
+3c2ca.7 ; screen
+3c2e0 .wait code
+3c2e0.2 ; random texture for the line
+3c2e0.5 ; (d3 + 1) lines, two words
+3c2f6.2 ; Bresham constants
+3c2f6.4 ; octant
+3c30e ; shift
+3c30e.3 ; go
+3c320 .none code
+3c322 MaskOctants b 8
+3c32a MaskShifts w 8
+# A new mask for the logo: six random lines, filled by the blitter with random texture.
+# The mask is the fifth plane of the logo.  It is 32 lines high.
+3c34a RandomMask code
+3c34e .wait code
+3c34e.3 ; 40 bytes per line
+3c370.1 ; one line near the right edge,
+3c3a6.1 ; and five lines everywhere
+3c3ac .line code
+3c3da .waitfill code
+3c3da.2 ; A -> D, exclusive fill, descending
+3c3fa.2 ; 32 lines * 40 bytes
+3c416 Texture w | line pattern
+# Make the single line of graphics for the blinds: 37 pieces of 32 pixels, and every
+# one is one step further than its neighbour.
+3c418 MakeBlinds code
+3c418.1 ; step of each piece
+3c418.4 ; plain copy
+3c434.1 ; 5 planes, 148 bytes per line
+3c444 .piece code
+3c444.2 ; 5 planes * 4 bytes
+3c450 .wait code
+3c450.4 ; 5 lines = planes, 2 words
+3c450.5 ; next piece
+3c472 BlindSteps w
+# A wall of 44 * 18 blocks in 16 colours.  Nice: the random number goes straight into the
+# condition codes, and every Scc instruction then makes one byte, that is a block
+# of 8 pixels in one plane.
+3c4be RandomBlocks code
+3c4ca .row code
+3c4ce .two code
+3c4ce.2 ; 4 random bits: C, V, Z and N
+3c4ce.3 ; plane 1: C
+3c4ce.4 ; plane 2: V
+3c4ce.5 ; plane 3: Z
+3c4ce.6 ; plane 4: N
+3c4ce.7 ; and again for the next byte: and again for the next block:
+3c4ea ; the same bits, so 16 pixels wide
+3c4ea.6 ; 4 planes * 44 bytes
+# One frame of the LEMON. logo turning away.
+#
+# HOW: the height is made with the bitplane pointers: every display line shows any line
+# of the logo.  The width is made with BPLCON1: when the scroll value changes in the
+# middle of a line, pixels are left out or doubled.  This needs a whole list of
+# MOVEs for each line, and it is the same in all the lines.  The copper calls it as
+# a SUBROUTINE: COP1LC is the return address, COP2LC the list for the current width,
+# COPJMP2 calls it and the COPJMP1 at its end returns.  There are 64 of these
+# lists, with 8 sizes of the logo drawn by hand for the big steps.
+3c50c TurnLogo code
+3c50c.1 ; next position
+3c50c.3 ; end of the path
+3c50c.4 ; width
+3c50c.5 ; lines to be left out at the top
+3c522.3 ; and at the bottom
+3c522.4 ; fill LineNumbers from there
+3c532 ; step = height * 1024 / 100
+3c548 .scale code
+3c548.3 ; display line -> line of the logo
+3c55a.3 ; offset and list for this width
+3c570.2 ; 4 bytes each
+3c570.5 ; low word of COP2LC
+3c582 .line code
+3c582 ; line of the logo
+3c582.2 ; * 40
+3c582.3 ; + the right size
+3c582.4 ; BPL1PTL
+3c582.5 ; BPL3PTL
+3c596 ; planes 2 and 4: $8000 higher
+3c596.3 ; COP2LCL: the subroutine
+3c596.4 ; 9 copper instructions per line
+3c5ac.3 ; the window gets smaller, too
+3c5c6 .end code
+3c5d2 - zero
+3c5d6 PathPtr p
+3c5da Width zero
+3c5dc LineNumbers w 10 | for every display line
+3c6a4 Mul40 w 8 | offset of a line, and 0 for the rest
+# Three paths for the logo: width, lines to be left out at each side.  -1 = end.  The first
+# two are slower versions which were not used in the end.
+3c834 PathSlow w 2
+3c942 PathMedium w 2
+3c9cc PathFast w 2
+# 64 widths: offset of the best size of the logo, copper list.
+3ca52 Widths w 2
+# One frame of the star.
+3cb52 DrawStar code
+3cb52.1 ; swap the two screens
+3cb52.4 ; new plane pointer
+3cb76 .wait code
+3cb76.3 ; clear the hidden screen
+3cb92.1 ; rotate the 12 points
+3cb92.2 ; outline
+3cb92.3 ; fill
+# One frame of the big twisted "PRESENTS".
+#
+# HOW: the animation is stored as changes: for each column of the picture a counter and
+# the lines at which it changes between set and clear.  The CPU only flips one dot
+# for each of them, and then the blitter runs down the screen, line = line EOR
+# line above, and fills the columns.
+3dac2 DrawPresents code
+3dac2.1 ; rotate the buffers
+3dac2.2 ; three screens
+3dac2.4 ; four copper lists
+3dac2.3 ; show the next list
+3dae2.4 ; BLTPRI off: the CPU needs the bus
+3dafc .wait code
+3dafc.3 ; D = A eor B
+3db1a.1 ; the screen drawn last:
+3db1a.2 ; B = this screen
+3db1a.3 ; D = the same
+3db1a.5 ; A = one line above
+3db38.1 ; the CPU draws the next screen
+3db38.2 ; animation data
+3db38.3 ; lines * 44
+3db4c.2 ; 44 bytes
+3db52 .byte code
+3db54 .column code
+3db54 ; dots in this column - 1
+3db58 .dot code
+3db58 ; line
+3db58.2 ; flip it
+3db68 .empty code
+3db68.4 ; BLTPRI on again
+3db7e .waitclear code
+3db7e.2 ; and clear the one after that
+3dba6 PresentsPtr zero | next frame of the animation
+3dbaa PresentsVisible p | four screens, rotated from frame to frame
+3dbae PresentsFill p
+3dbb2 PresentsDraw p
+3dbb6 PresentsClear p
+3dbba PresentsLists p
+3dbc6 PresentsShow p
+3dbca Mul44 w 8
+# The colours of "PRESENTS": one single line in four planes, shown again and again
+# (modulo -44) behind the letters.  Two waves are added for each dot, and a jump
+# table leads to the right combination of BSETs: 16 routines, no test at all.
+3dcac DrawColours code
+3dcac.2 ; 4 planes, below the picture
+3dcc0.2 ; move the two waves
+3dcda.3 ; both read the same table
+3dcf2 ; 44 bytes
+3dcf6 NextByte code
+3dcf8 NextDot code
+3dcf8 ; colour * 4
+3dcf8.2 ; the routine for this colour
+3dd02 DotDone code
+3dd18 - p 4
+3dd58 ColourTable p 4 | -8 to 7
+3dd9c Colour1 code
+3dda2 Colour2 code
+3dda8 Colour3 code
+3ddb0 Colour4 code
+3ddb6 Colour5 code
+3ddbe Colour6 code
+3ddc6 Colour7 code
+3ddd6 Colour9 code
+3ddde Colour10 code
+3dde6 Colour11 code
+3ddf0 Colour12 code
+3ddf8 Colour13 code
+3de02 Colour14 code
+3de0c Colour15 code
+3de18 WavePos1 w
+3de1a WavePos2 w
+3de1c Wave w 8 | 2048 steps
+# "PRESENTS" passes by from the right to the left.
+3ee2c ShowPresents code
+3ee2c.3 ; clear the three screens
+3ee4a ; the green borders for 20 frames
+3ee4c .border code
+3ee4c.4 ; 174 frames of animation
+3ee4c.5 ; from the start
+3ee6e ; wave positions
+3ee7e .frame code
+3ee7e.1 ; letters
+3ee7e.2 ; and their colours
+# The borders leave: two lines per frame, and their colour becomes the background.
+3ee90 LeaveBorders code
+3ee96 .frame code
+3ee96.1 ; colours of the two parts
+3ee96.3 ; upper border: pointer + 2 lines
+3eeb0.5 ; lower border: - 2 lines
+3eee8 BorderColours w
+# The wall of coloured blocks: from the background colour to many colours to white.
+3ef2c ShowBlocks code
+3ef2c.5 ; draw it behind the scenes
+3ef48 ; and prepare the blinds
+3ef4c .wait code
+3ef4c.2 ; colours
+3ef58 .step code
+3ef58 ; two frames per step
+3ef58.4 ; COLOR01-15 and COLOR00
+3ef68 .colour code
+3ef68.4 ; 16 colours ahead: the end
+3ef7e.1 ; one further in the table
+3ef84 .done code
+# The palettes overlap: each step reads 16 colours from one word further on.
+3ef86 BlockColours w 8
+# The blinds close.  The entire screen is one line of 148 bytes, repeated all the time,
+# and going from one step to the next means moving the pointers by 32 pixels.
+3efe6 CloseBlinds code
+3eff6 .step code
+3eff6 ; two frames per step
+3eff6.3 ; 4 bytes to the left
+3f00c.1 ; set the 5 plane pointers
+3f01a .plane code
+3f034 .done code
+3f036 BlindPtr p
+# RINK A DINK: two pictures and eight sprites, everything swings.  The three
+# parts fade in one after the other.
+3f03a ShowNames code
+3f03a.3 ; sprites shall swing smaller
+3f03a.4 ; show them where they are,
+3f03a.5 ; calculate the next position
+3f05c .wait code
+3f05c.2 ; "A": COLOR17-31
+3f06c .fade1 code
+3f06e .slow1 code
+3f06e.2 ; 6 frames for each step,
+3f06e.4 ; the last one is done below
+3f07e .skip1 code
+3f08a .colour1 code
+3f09c .pause1 code
+3f09c.4 ; "RINK"
+3f0b4 .fade2 code
+3f0b6 .slow2 code
+3f0c6 .skip2 code
+3f0d2 .colour2 code
+3f0e4 .pause2 code
+3f0e4.4 ; "DINK"
+3f0fc .fade3 code
+3f0fe .slow3 code
+3f10e .skip3 code
+3f11a .colour3 code
+3f11a.5 ; everything there: 190 frames
+3f12e .swing code
+3f12e.4 ; then all of it to black
+3f146 .fadeout code
+3f148 .slow4 code
+3f158 .skip4 code
+3f158.1 ; background
+3f158.2 ; "RINK"
+3f16a .colour4 code
+3f16a.3 ; "A"
+3f17a .colour5 code
+3f17a.3 ; "DINK"
+3f18a .colour6 code
+# The LEMON. logo appears behind random shapes: where the fifth plane is set the
+# palette COLOR17-31 is four steps darker.  Meanwhile it moves up.
+3f19c ShowLogo code
+3f1a0 .up code
+3f1a0.1 ; new shapes
+3f1a0.2 ; next colours
+3f1a0.4 ; DIWSTRT and DIWSTOP: 100 lines
+3f1be.2 ; it has arrived
+3f1c8 .stay code
+3f1da .wait code
+3f1da.2 ; from grey to brown
+3f1e8 .brown code
+3f1e8.1 ; COLOR01-15 and 17-31
+3f1f6 .colour code
+3f20a LogoWay b 8 | upper line of the logo
+3f232 FadeBlackGrey zero | 16 * 15 colours
+3f412 FadeGreyBrown zero
+3f5f2 LogoBlack zero
+3f610 LogoGrey w 8
+# The logo turns away, and then its colours melt into the background.
+3f62e LeaveLogo code
+3f640 .once code
+3f640.2 ; a loop for just one frame
+3f654 .turn code
+3f654.1 ; COLOR00-15
+3f660 .colour code
+3f672 LogoBrown0 zero | COLOR00 of
+3f674 LogoBrown w 8
+3f692 LogoPurple w 8
+3f6b2 FadeBrownPurple zero | 32 * 16 colours
+# The star.  At first it is so near that it fills the whole screen with purple.  Then it
+# flies away, and the green borders behind it come into sight.
+3fab2 ShowStar code
+3fab4 .prepare code
+3fab4.1 ; first behind the old picture
+3fab4.4 ; now show it
+3fad6 .spin code
+3fad6.2 ; moving away: smaller
+3faec .leave code
+3faec.3 ; to the right, faster and faster
+3fb16 StarSpeed zero | pixels per frame, 16.16
+# Next step of the two palettes of the logo, every third frame.
+3fb1a FadeLogo code
+3fb1a.3 ; COLOR01-15: normal
+3fb1a.4 ; COLOR17-31: behind the shapes
+3fb3e .low1 code
+3fb48 .high1 code
+3fb50 .low2 code
+3fb5a .high2 code
+3fb5a ; 15 colours of 2 bytes
+3fb74 .colour code
+3fb8c .done code
+3fb8e FadeWait w
+3fb90 FadeStep1 zero
+3fb92 FadeStep2 w | starts four steps later
+# Put the calculated positions into the sprites and the copper list, and let the sprites
+# swing less and less, as wanted.
+3fb94 ShowPositions code
+3fba4 .sprite code
+3fba4 ; both control words
+3fba4.2 ; "RINK": 4 plane pointers
+3fbba .plane1 code
+3fbd2 ; and BPLCON1
+3fbd2.1 ; the same for "DINK"
+3fbe6 .plane2 code
+3fbfe.1 ; bit 0: smaller to the side
+3fc16 .nox code
+3fc16 ; bit 1: smaller up and down
+# Lower limits of the six amplitudes.
+3fc26 .noy code
+3fc38 .ok1 code
+3fc4a .ok2 code
+3fc5c .ok3 code
+3fc6e .ok4 code
+3fc80 .ok5 code
+3fc92 .ok6 code
+3fc98 SwingFlags zero
+# Next positions.  All of them work in the same way: the sum of two sines for x, and
+# of two others for y.
+3fc9a CalcPositions code
+3fc9a.2 ; "A" ---------------------
+3fc9a.4 ; angles + speeds
+3fcca.3 ; sin(a) + sin(b)
+3fce6 ; * amplitude
+3fce6.2 ; + centre
+3fcfc.2 ; bit 0 of x is on its own
+3fcfc.4 ; HSTART / 2
+3fcfc.6 ; VSTOP: 64 lines
+3fd0e.2 ; bit 8 of VSTOP
+3fd18 .below code
+3fd18.1 ; 4 pairs of attached sprites
+3fd1e .pair code
+3fd34 ; the same for the second one
+3fd4a ; next pair: 16 pixels
+3fd4a.2 ; "RINK" ------------------
+3fdaa.2 ; picture - y lines - x/16 words
+3fdc0.3 ; the rest for BPLCON1
+3fdda ; "DINK" ------------------
+3fe6a AngleRink w 2
+3fe6e AngleA w 2
+3fe72 AngleDink w 2
+3fe76 AngleRink2 w 2
+3fe7a AngleA2 w 2
+3fe7e AngleDink2 w 2
+3fe82 SpeedRinkX w
+3fe84 SpeedRinkY w
+3fe86 SpeedAX w
+3fe88 SpeedAY w
+3fe8a SpeedDinkX w
+3fe8c SpeedDinkY w
+3fe8e SpeedRinkX2 w
+3fe90 SpeedRinkY2 w
+3fe92 SpeedAX2 w
+3fe94 SpeedAY2 w
+3fe96 SpeedDinkX2 w
+3fe98 SpeedDinkY2 w
+3fe9a SizeRinkX w
+3fe9c SizeRinkY w
+3fe9e SizeAX w
+3fea0 SizeAY w
+3fea2 SizeDinkX w
+3fea4 SizeDinkY w
+3fea6 CentreRinkX w
+3fea8 CentreRinkY w
+3feaa CentreAX w
+3feac CentreAY w
+3feae CentreDinkX w
+3feb0 CentreDinkY w
+3feb2 SpriteCtrl w 2 | for 8 sprites
+3fed2 RinkScroll zero
+3fed3 DinkScroll zero
+3fed4 RinkPtr p
+3fed8 DinkPtr p
+# "PRESENTS" between the green borders.
+3fedc CL_Presents cop
+3ff52 CL_UpperColour cop
+3ff54 CL_UpperPtr cop
+3ffea CL_PresentsHi cop
+3ffee CL_PresentsLo cop
+3fffe CL_LowerColour cop
+40008 CL_LowerPtr cop
+# Four lists for the letters.  The fifth plane needs a new pointer in each line, as the modulo
+# of the odd planes is already used for the colours.
+40030 CL_Letters1 cop
+405b8 CL_Letters2 cop
+40b40 CL_Letters3 cop
+410c8 CL_Letters4 cop
+# The wall of blocks: the same line 16 times, then on to the next one.
+41650 CL_Blocks cop
+416de CL_BlockColours cop
+41722 CL_BlockBack cop
+
+418d4 CL_Blinds cop
+41980 CL_BlindPtrs cop
+# RINK A DINK.
+419c8 CL_Names cop
+41a38 - w
+41a3a - b
+41a3b CL_RinkScroll b
+41a3c CL_RinkPtrs cop
+41a5e CL_RinkColours cop
+41a9a CL_AColours cop
+41ada CL_NamesBack cop
+
+41ae0 - w
+41ae2 - b
+41ae3 CL_DinkScroll b
+41ae4 CL_DinkPtrs cop
+41b06 CL_DinkColours cop
+41b58 - w
+41b78 LogoMask zero | random shapes: 32 lines of 40 bytes
+42076 LogoMaskEnd zero
+# The LEMON. logo: 100 lines.
+42078 CL_Logo cop
+4207a CL_LogoTop cop
+4207e CL_LogoBottom cop
+4211a CL_LogoColours1 cop
+42156 CL_LogoColours2 cop
+# The logo while it is turning: 9 instructions per line, see TurnLogo.
+42aa4 CL_Turn cop
+42aa6 CL_TurnTop cop
+42aaa CL_TurnBottom cop
+42b26 CL_TurnColours cop
+42b66 CL_TurnLines cop
+43994 CL_Star cop
+43a1a CL_StarHi cop
+43a1e CL_StarLo cop
+# 512 steps, and a bit more.  1.15 format, but only half the size: two are added.
+43e50 SwingSine w 8
+44250 NoSprite zero | empty sprite for all the lists
+# "A": 4 pairs of attached sprites, 64 * 64 pixels in 15 colours.
+44254 SpritesA bin data/logos_a_sprites.bin
+44a94 NameColours w | purple, and then the three palettes
+44a96 RinkColours w 8
+44ab4 AColours w 8
+44ad2 DinkColours w 8
+44af0 NamesBlack zero
+44b4c NamesPurple w 8
+44b6a FadeRink zero
+44cf0 FadeA zero
+44e76 FadeDink zero
+44ffc FadeOut zero | 15 * 46 colours
+45560 UnusedColours1 w 8
+455a0 UnusedColours2 w 8
+455e0 FadeUnused zero
+459e0 BlindGfx bin data/logos_blind.bin
+45b34 BorderTop bin data/logos_border_top.bin | 1 plane, 352 pixels
+46ecc BorderBottom bin data/logos_border_bottom.bin
+47a66 RinkGfx bin data/logos_rink.bin | 4 planes, 304 pixels
+4f976 DinkGfx bin data/logos_dink.bin

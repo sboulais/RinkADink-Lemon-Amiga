@@ -1,0 +1,26 @@
+# Clip the lines of the polygon (a0 = points, d7 = lines - 1) one after the other
+# and draw them.  Where a line leaves the screen on the right the fill would
+# not stop: such crossings are put onto the stack, and always two of them are
+# joined with a vertical line along the edge.
++0 ClipPolygon{S} code
++0.1 ; outcodes
++0.3 ; right edge
++0.4 ; and bottom
++12 ; first point: outside of what?
++2e .line code
++2e ; second point
++2e.2 ; right: --------------------
++2e.7 ; both points are outside: gone
++58 ; y = (x1-e)*y2 - (x2-e)*y1 / ..
++68 .firstright code
++68.1 ; the first point is outside
++88 ; a new y needs new outcodes
++94 .left code
++94 ; left: ---------------------
++be .firstleft code
++e4 .top code
++e4 ; top: ----------------------
++10e .firsttop code
++128 .bottom code
++128 ; bottom: -------------------
++154 .firstbottom code

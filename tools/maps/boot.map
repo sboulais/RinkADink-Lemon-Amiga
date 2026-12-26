@@ -1,0 +1,76 @@
+# AmigaDOS expects the checksum in the long word behind "DOS",0.  Here that long
+# word reads "*LEM", the beginning of the "*LEMON.*" signature: the sum is made
+# right by the last long word of the block instead.
+#
+# The block copies itself to $67800, fades the screen from white to black, reads
+# the loader with the trackdisk.device that Kickstart has just opened, looks for
+# extra memory and jumps to $68000.  From there on the OS is never used again.
+output boot.s
+title Boot block
+include hardware.i
+entry 6780c 678d6
+stop 67814
+const LOADER $68000 | where the loader runs
+const LOADSIZE $6400 | its length: sectors 2 to 51
+const _LVODoIO -$1c8 | exec.library
+const _LVOTypeOfMem -$216
+const IO_COMMAND $1c | struct IOStdReq
+const IO_LENGTH $24
+const IO_DATA $28
+const IO_OFFSET $2c
+const CMD_READ 2
+equ BOOTBLOCK 67800
+fields 679fc 67a48 a1 1c=IO_COMMAND 24=IO_LENGTH 28=IO_DATA 2c=IO_OFFSET
+fields 67a1e 67a48 a6 -1c8=_LVODoIO -216=_LVOTypeOfMem
+fields 67aac 67af6 a6 -216=_LVOTypeOfMem
+word 67a20 CMD_READ
+word 67a26 LOADER
+word 67a2e 2*512
+word 67a36 LOADSIZE
+word 67a4a LOADER
+67800 BootBlock txt
+67804 BootSum str 8 | the signature sits on the checksum
+# Get into supervisor mode: point the TRAP 0 vector here and call it.
+6780c Boot code
+# 192 bytes, every one EORed with $e9.  Decrypted (which the code below really
+# does, in memory, for the sake of those who look there with a monitor) it reads:
+#
+#   ***   HELLO!!! This Message Was Hidden And Now It Is Not... WhatA Total
+#   HERO You Are For FindingIt, Ten Golden Lemon's Would Be Your Prize But I
+#   Don't Have Any!!! SIGNED:PARADROID/LEMON.   ***
+67816 HiddenText b 12
+# The RTE never comes: from now on the machine is ours.
+678d6 Supervisor code
+67900 ; DMA list: white screen
+67914 .fade code
+67914 ; one colour per frame,
+67922 ; from white through blue to black
+6792a ; 25 steps
+6792e # copy the boot block to a fixed place, the buffer belongs to Kickstart
+6793c .copy code
+67942 # and decrypt the message
+67950 .decrypt code
+67956 ; go on in the copy
+6795c BootWarning str 40
+# Second half, in the copy at $67800.
+679fc LoadLoader code
+67a0e # the trackdisk.device needs its interrupts and DMA back
+67a1a ; ExecBase
+67a1e ; a1 is still the boot IORequest
+67a40 # find extra memory and start the loader
+67a48 ; the demo takes over here
+67a4e CL_Boot cop
+67a72 BootColours w 9
+# Ask exec what kind of memory there is behind the first 512 KB: 1 MB of chip
+# memory, 512 KB in the trapdoor, or real fast memory.  Result: ExtraMem.
+67aa4 FindMemory code
+67ab0 ; 1 MB of chip memory?
+67ab6 ; ($80000-$fffff)
+67ac6 .notchip code
+67ac6 ; memory in the trapdoor?
+67adc .notslow code
+67adc ; fast memory of a sidecar?
+67af0 .done code
+67af6 ExtraMem zero
+67afa - zero
+67bfc BootFix l | makes the checksum of the block right

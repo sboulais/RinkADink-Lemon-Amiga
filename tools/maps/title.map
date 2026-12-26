@@ -1,0 +1,171 @@
+# The first picture, by Facet and Danny, comes out of a cloud of big pixels: the
+# blocks shrink from 21*21 to 2*2 pixels while the colours fade in.
+#
+# HOW: for blocks of N*N, only every Nth line of the picture is treated.  The
+# blitter ANDs it with a mask that has one bit out of N, so that one pixel per
+# block survives, then smears that pixel to the right by ORing the screen with
+# itself, shifted by 1, 2, 4... pixels: log2(N) passes instead of N.  The vertical
+# doubling costs nothing at all: a copper list per block size plays with the
+# modulos, -40 shows the same line again and +160 goes to the next one (the five
+# planes are interleaved line by line).
+#
+# When it returns, d0 = picture and d1 = palette for the loader, which shows them
+# while it reads the rest of the disk.
+output title.s
+title Title picture, un-pixelled
+include hardware.i
+entry 30000
+copgen 3013c 30220
+lib fade 30060
+lib vbl 30292
+const STEPS 21 | steps of the effect
+const LINE 40 | bytes per line of one plane
+30000 Title code
+30000.7 ; 21 palettes, black to picture
+30000.13 ; copper lists for the 20 block sizes
+30000.14 ; the effect itself
+30052 ; for the loader:
+30058 ; picture and palette
+# Make the 20 copper lists, d2 = 1 to 20: how often each line is repeated.
+3013c MakeCopLists code
+30148 .list code
+# One list.  Every block has one line of WAIT + modulos, d2 lines apart.
+30160 MakeCopList code
+30160 ; first line of the display
+3016a .block code
+3016a ; modulo -40 for the lines of a block
+3016a.2 ; line 256 passed already?
+3016a.6 ; cross the end of line 255
+3018c .repeat code
+3018c ; line 296: the bottom
+3018c.2 ; last line: go to the next one
+301b4 .check code
+301bc .end code
+301bc # finish with a jump back to the common end: COP2LC = CL_TitleEnd, COPJMP2
+# WAIT for line d0, then show the next lines of the picture.
+301dc NextLine code
+301dc.2 ; line to the top byte
+301dc.6 ; + 4 lines: skip the other planes
+# WAIT for line d0, then repeat this line.
+301fe SameLine code
+301fe.6 ; back to the start of the line
+30220 Below255 zero | the "line 255" WAIT was done
+30222 CopListPtrs p
+# Copper interrupt on line 46: counts the frames.
+30272 CopperInt code
+3028e FrameCount zero
+# The effect: 21 steps of two frames.
+302a2 ShowTitle code
+302a2.4 ; from the biggest blocks down
+302be .step code
+302be.2 ; 64 bytes per palette
+302d8 .colour code
+302e0 ; build the other screen
+302e4 .wait code
+302e4 ; two frames per step
+302e4.6 # last: the picture itself, without any doubling
+3030e .plane code
+30326 ; and an empty modulo list
+3033e Black zero
+3037e FadeTable zero | STEPS palettes, calculated
+# Swap the screens and the copper lists, then draw the screen of this step.
+308be DrawStep code
+308be.1 ; double buffer
+308da .plane code
+308da.7 ; the list that belongs to it
+308f2.7 ; step number
+3091c .ok code
+3091c.2 ; jump table
+3092c StepTable p
+31678 Step zero | 20 to 0
+3167a Finished zero
+3167c ShowScreen p
+31680 WorkScreen p
+31684 ShowList p
+31688 WorkList p
+# One bit out of N, for each block size; the same for the five planes.
+3168c Mask2 rep 5
+31754 Mask3 rep 5
+3181c Mask4 rep 5
+318e4 Mask5 rep 5
+319ac Mask6 rep 5
+31a74 Mask7 rep 5
+31b3c Mask8 rep 5
+31c04 Mask9 rep 5
+31ccc Mask10 rep 5
+31d94 Mask11 rep 5
+31e5c Mask12 rep 5
+31f24 Mask13 rep 5
+31fec Mask14 rep 5
+320b4 Mask15 rep 5
+3217c Mask16 rep 5
+32244 Mask17 rep 5
+3230c Mask18 rep 5
+323d4 Mask19 rep 5
+3249c Mask20 rep 5
+32564 Mask21 rep 5
+# =
+# One routine per block size, all alike: PickPixels copies one line out of N
+# through the mask, then each blit doubles (or completes) the width of the pixels.
+# A single routine with a table would have done, but everything is written out.
+30980 Blocks2Last code | 2*2 pixels
+309ce Blocks2 code | 2*2 pixels
+30a14 Blocks3 code | 3*3 pixels
+30a7a Blocks4 code | 4*4 pixels
+30ae0 Blocks5 code | 5*5 pixels
+30b66 Blocks6 code | 6*6 pixels
+30bec Blocks7 code | 7*7 pixels
+30c72 Blocks8 code | 8*8 pixels
+30cf8 Blocks9 code | 9*9 pixels
+30d9e Blocks10 code | 10*10 pixels
+30e44 Blocks11 code | 11*11 pixels
+30eea Blocks12 code | 12*12 pixels
+30f90 Blocks13 code | 13*13 pixels
+31036 Blocks14 code | 14*14 pixels
+310dc Blocks15 code | 15*15 pixels
+31182 Blocks16 code | 16*16 pixels
+31228 Blocks17 code | 17*17 pixels
+312ee Blocks18 code | 18*18 pixels
+313b4 Blocks19 code | 19*19 pixels
+3147a Blocks20 code | 20*20 pixels
+31540 Blocks21 code | 21*21 pixels
+# d7+1 times: one line of five planes, D = A AND B.  A = picture, B = mask.  Then set
+# the registers up for the smearing, D = A>>n OR B on the whole screen.
+31606 PickPixels code
+31624 .line code
+31624.6 ; 5 planes of 1 line
+31648 .done code
+31648.8 ; a0-a2: B, A and D pointers
+3262c CL_Black cop
+326fc CL_Title cop
+32766 TitleColours cop
+327e4 TitlePlanes cop
+3280c TitleList cop
+32818 CL_TitleEnd cop | asks for the frame interrupt
+32824 NoSprite zero
+32828 CL_Blank cop | shown before the first step: no picture
+3282c CL_Plain cop | no doubling at all
+3283c CopList2 fill l | room for the 20 lists: NOPs (moves to $1fe)
+438d4 TitlePalette w
+43914 TitlePicture bin data/title_picture.bin | 320*256, 5 planes interleaved
+334b8 CopList3 fill l
+33d2c CopList4 fill l
+343a8 CopList5 fill l
+348ec CopList6 fill l
+34d58 CopList7 fill l
+35134 CopList8 fill l
+354b0 CopList9 fill l
+357cc CopList10 fill l
+35aa0 CopList11 fill l
+35d44 CopList12 fill l
+35fb8 CopList13 fill l
+361fc CopList14 fill l
+36428 CopList15 fill l
+3663c CopList16 fill l
+36838 CopList17 fill l
+36a1c CopList18 fill l
+36be8 CopList19 fill l
+36d9c CopList20 fill l
+36f38 CopList21 fill l
+370d4 Screen1 zero | two half height screens
+3d4d4 Screen2 zero

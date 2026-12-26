@@ -1,0 +1,7 @@
+# Replace the characters of the text by their numbers in the character set.
+#   a0 = character set, a1 = text, d7 = number of characters
++0 ConvertText code
++0.3 ; end of the text
++e .search code
++e.4 ; not found: keep the code
++1a .found code

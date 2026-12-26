@@ -1,0 +1,497 @@
+output end.s
+title Game over: the end, a full screen rotozoomer and a lot to read
+include hardware.i
+entry 3c000
+equ GAMESCREEN 5fb8c | free memory behind this part: "GAME",
+equ OVERSCREEN 66324 | "over",
+equ TEXTSCREEN 6cabc | and two copies of the text, 304 lines each
+equ TEXTSCREEN2 6f0bc
+expr 5fbc0 GAMESCREEN+52
+expr 66358 OVERSCREEN+52
+expr 6ccbc TEXTSCREEN+$200
+const SLOWMEM $c00000 | see TexturePtr!
+noref 3c368
+lib vbl 3c25a
+lib fade 3c146
+lib convert 3c0ec
+# "Game over" swings into the screen, then a rotozoomer with 44 * 46 blocks and the last text
+# of the demo.  This part never returns.
+3c000 TheEnd code
+3c000.1 ; where to find everything
+3c02c .wait code
+3c02c.2 ; clear all the screens:
+3c04a ; 600 lines * 64 words
+3c04a.1 ; colours -> background, 16 steps
+3c06a .wait2 code
+3c076 .wait2f code
+3c076.2 ; exactly in time
+3c080 .toolate code
+3c080 ; black flash: too slow
+3c090 .intime code
+3c090.3 ; our own interrupt routine
+3c090.4 ; "Game over"
+3c090.5 ; and the rest, for ever
+3c0b0 ExtMem zero | not used, but it should be: see TexturePtr
+3c0b4 FrameRoutine zero
+3c0b8 FramePtr zero
+3c0bc UnpackPtr zero
+3c0c0 DiskPtr zero
+3c0c4 EndInt code
+3c0c4.2 ; next step of the text
+3c0c4.3 ; music and frame counter; + 4: skip
+3c0c4.4 ; the MOVEM there
+# Convert the text to character codes, once.
+3c0dc ConvertEndText code
+3c10a EndCharSet txt
+# Random numbers, 0 to d0, like in the logo part.  Not used here.
+3c222 Random code
+3c230 .shift code
+3c230.2 ; feedback
+3c23a .next code
+3c23a.3 ; maximum $ffff: all the 16 bits
+3c24c .scale code
+3c24e .done code
+3c256 Seed l
+# "GAME" comes from one side and "over" from the other; they swing to and fro, less and
+# less, then they get the colour of the background and leave.
+3c26a GameOver code
+3c26a.4 ; 186 frames
+3c282 .frame code
+3c282.2 ; amplitude
+3c282.4 ; smaller, down to 100
+3c29a .small code
+3c29a.1 ; colours
+3c29a.2 ; speed: 16.16
+3c2a8 .fade code
+3c2c4.4 ; speed: whole lines
+3c2c4.5 ; "GAME" goes up,
+3c2e4.1 ; "over" down
+3c2e4.5 ; faster and faster,
+3c2e4.6 ; up to 3 lines per frame
+3c310 .slow code
+3c316 EndZoom code
+3c316.3 ; start the text
+3c336 ; character codes
+3c340 .wait code
+3c340 ; 300 frames for the first lines
+3c340.2 ; speed of the zoom
+3c340.3 ; 51 pictures
+3c352 .first code
+3c352.3 ; (these two are not used)
+3c372 .forever code
+3c372.2 ; until somebody switches it off
+# Draw both words at their positions.
+3c37c DrawGameOver code
+3c37c.1 ; next step of the swing
+3c37c.2 ; modulo 512 steps
+3c396.1 ; cosine * amplitude
+3c3a6 .wait code
+3c3a6.4 ; 104 bytes per line
+3c3c4.1 ; "GAME"
+3c3c4.5 ; "over": the same mirrored
+3c3f4 .draw code
+3c3f4 ; shift: x & 15
+3c3f4.3 ; and the word
+3c402 .wait2 code
+3c402.2 ; picture
+3c402.3 ; screen
+3c418 ; 85 lines * 3 planes, 15 words
+3c420 SwingSize w
+3c422 SwingAngle w
+3c424 SwingNow w
+3c426 SwingShifts w 8 | BLTCON0: x & 15, A -> D
+3c446 SwingCosine w 8
+# One picture of the rotozoomer.  Like in the big one the pixels are COLOR00 MOVEs in the copper
+# list, 8 * 6 pixels each, but here all of them are written by the blitter: BLTADAT
+# = colour, BLTSIZE = 1 word * 6 lines.  BLTDPT goes on to the next block by itself.
+# There is no waiting for the blitter; the CPU needs more time than it for each block.
+3c846 DrawEndZoom code
+3c846.1 ; swap the two copper lists
+3c866.2 ; zoom: a slow wave
+3c866.4 ; one step further
+3c88a.1 ; + minimum
+3c88a.3 ; move through the texture; the
+3c88a.4 ; bigger the pixels, the slower
+3c8c0.1 ; change of the rotation speed:
+3c8c0.4 ; 64 pictures more and more,
+3c8de ; then hold it, then the other way
+3c8f4 .changed code
+3c900 .same code
+3c900 ; only D: constant from BLTADAT
+3c900.2 ; next line: 184 bytes further
+3c91e.1 ; sine and cosine
+3c91e.4 ; turn
+3c940.1 ; du = cos * zoom
+3c940.2 ; dv = sin * zoom
+3c956.2 ; texture + brightness
+3c956.5 ; hidden copper list,
+3c956.6 ; first COLOR00 value
+3c976 ; centre
+3c976.1 ; 128 texels * 2
+3c976.2 ; (not used)
+3c986 ; go back 20 columns, and
+repeat 3c986 3 20
+3c9fe ; 23 rows: the upper left corner
+repeat 3c9fe 2 23
+3ca5a ; no blitter priority: the CPU must
+3ca5a.1 ; have its share.  44 columns
+3ca62 .column code
+3ca62 ; top of the column
+repeat 3ca68 11 46
+3ca68 ; u
+3ca68.3 ; v
+3ca68.6 ; address
+3ca68.7 ; colour
+3ca68.8 ; go: 1 word * 6 lines
+3ca68.9 ; next row
+3cf70 ; top of the next column.  The *2
+3cf74 ; is for v above, and for u here: so
+3cf76 ; the picture is skewed as it turns
+3cf80 ; blitter priority again
+3cf8c WaveAngle w
+3cf8e WaveSpeed w
+3cf90 ZoomMin w
+3cf92 TurnChange w
+3cf94 TurnCount w
+3cf96 TurnWait w
+# WATCH OUT: the greetings part loads the texture into the extra memory, wherever that is, but
+# this pointer is never set.  $c00000 is my own machine.  On any other one (1 MB of chip
+# memory, or fast memory at $200000) the effect shows rubbish.  ExtMem should be copied
+# to here before the first picture, as the big rotozoomer does.
+word 3cf98 SLOWMEM
+3cf98 TexturePtr l
+3cf9c TextureOffset zero | (one brightness only)
+3cfa0 TurnSpeed w
+3cfa2 ZoomNow w
+3cfa4 Unused1 zero
+3cfa8 Unused2 zero
+3cfac TextureU l
+3cfb0 TextureV l
+3cfb4 TurnAngle w
+3cfb6 Lists1 p | copper lists: visible,
+3cfba Lists2 p | hidden
+# v * 128 * 2: offset of the texture line.  Only the first 256 bytes are ever used.
+3cfbe TextureLines w 8
+# 4096 steps.  The second table is -sine, or cosine a quarter further.
+3dfbe BigCosine w 8
+3e7be BigSine bin data/end_sine.bin
+407be ZoomWave w 8 | 512 steps
+40bbe CL_End cop
+40c38 CL_TextHi cop
+40c3c CL_TextLo cop
+40c40 CL_ZoomHi cop
+40c44 CL_ZoomLo cop
+40c4a CL_ZoomEnd cop
+# The two lists for the picture: 276 lines with 46 instructions each.
+40c5a CL_List1 asm
+>line\tset\t$1e
+>\trept\t276
+>\tdc.w\t(line&$ff)<<8|$37,$fffe
+>\tdcb.l\t44,COLOR00<<16|$a76
+>\tdc.w\tCOLOR00,$000
+>line\tset\tline+1
+>\tendr
+>\tdc.w\tCOP2LC,CL_ZoomEnd>>16,COP2LC+2,CL_ZoomEnd&$ffff
+>\tdc.w\tCOPJMP2,$0000
+4d2c6 CL_List2 asm
+>line\tset\t$1e
+>\trept\t276
+>\tdc.w\t(line&$ff)<<8|$37,$fffe
+>\tdcb.l\t44,COLOR00<<16|$a76
+>\tdc.w\tCOLOR00,$000
+>line\tset\tline+1
+>\tendr
+>\tdc.w\tCOP2LC,CL_ZoomEnd>>16,COP2LC+2,CL_ZoomEnd&$ffff
+>\tdc.w\tCOPJMP2,$0000
+59932 CL_GameOver cop
+5999c CL_GameColours cop
+599a0 CL_GameCol1 cop
+599a4 CL_GameCol2 cop
+599a8 CL_GameCol3 cop
+599ac CL_GameCol4 cop
+599b0 CL_GameCol5 cop
+599b4 CL_GameCol6 cop
+599b8 CL_GameCol7 cop
+599d2 CL_GameTop cop
+599da CL_GameBottom cop
+599fa CL_OverTop cop
+59a06 CL_OverBottom cop
+# The scrolling text, one line per frame.  Each frame draws two characters into
+# the hidden line, in 16 frames the 32 characters are complete.  The screen is twice
+# as high as the window, and everything is drawn twice, so nothing is ever copied.
+59a22 ScrollText code
+59a22.1 ; not yet
+59a22.3 ; a mouse button holds the text
+59a44.1 ; one line up
+59a44.3 ; end of the first copy?
+59a44.5 ; then it is the same as the start
+59a60 .set code
+59a60.4 ; text
+59a7c ; both copies of the new line
+59a7c.3 ; two characters
+59a8e.1 ; 15 lines * 2 characters * 2 copies
+59bf4.4 ; end of the line?
+59c06 ; $fe: next line of the text
+59c0c .restart code
+59c0c ; $ff: from the start
+59c10 .nextline code
+59c10.1 ; next line of the screens
+59c1c .got code
+59c26 .store code
+59c34 .done code
+59c3a ScrollOn zero
+59c3c ScrollPos p
+59c40 ScrollPtr p
+59c44 ScrollLinePtr p
+59c48 ScrollLine p 2
+59c50 ScrollLines asm
+>line\tset\t1
+>\trept\t18
+>\tdc.l\tTEXTSCREEN+line*$200,TEXTSCREEN2+line*$200
+>line\tset\tline+1
+>\tendr
+>\tdc.l\tTEXTSCREEN,TEXTSCREEN2,-1,-1
+59cf0 ScrollerText asm
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"OH DEAR, THE END OF THE DEMO IS ",$fe
+>\tdc.b\t"   HERE ALREADY. BUT THEN IT'S  ",$fe
+>\tdc.b\t"QUALITY NOT QUANTITY YOU WANT TO",$fe
+>\tdc.b\t"          SEE ISN'T IT...       ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t" HERE ARE THE CREDITS AGAIN FOR ",$fe
+>\tdc.b\t"THOSE WHO MIGHT HAVE MISSED THEM",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"  CODE + DESIGN .... PARADROID  ",$fe
+>\tdc.b\t"  TITLE PIC .... FACET + DANNY  ",$fe
+>\tdc.b\t"  OTHER GFX ............ FACET  ",$fe
+>\tdc.b\t"  MUSIC ................. NUKE  ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"   - -- ---------------- -- -   ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"<< MOUSE BUTTONS TO HOLD TEXT >>",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"   - -- ---------------- -- -   ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"THIS PRODUCTION WAS MEANT TO BE ",$fe
+>\tdc.b\t" RELEASED AT THE DESTINY PARTY  ",$fe
+>\tdc.b\t"IN ENGLAND BUT SEEING AS ALL THE",$fe
+>\tdc.b\t"COMPETITIONS HAD BEEN CANCELLED ",$fe
+>\tdc.b\t"I DECIDED TO LEAVE AND FINISH IT",$fe
+>\tdc.b\t"           AT HOME...           ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t" THE REASON GIVEN FOR THE COMPS ",$fe
+>\tdc.b\t"BEING CANCELLED WAS THAT A HARD ",$fe
+>\tdc.b\t"DRIVE HAD BEEN STOLEN, THE THING",$fe
+>\tdc.b\t" THAT I DON'T UNDERSTAND IS THAT",$fe
+>\tdc.b\t"WE WERE TOLD THAT EVERYTHING AT ",$fe
+>\tdc.b\t"   THE PARTY WAS INSURED, THIS  ",$fe
+>\tdc.b\t"WOULD MEAN THEY WOULD GET THE   ",$fe
+>\tdc.b\t" MONEY BACK ANYWAY, WHY DID THEY",$fe
+>\tdc.b\t"   TAKE ALL THE MONEY FROM THE  ",$fe
+>\tdc.b\t"COMPS... HERE IS ONE REASON THAT",$fe
+>\tdc.b\t"           I CAN GIVE!          ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t" DURING THE FIRST DAY A KEY HAD ",$fe
+>\tdc.b\t" GONE MISSING  (THEY SAY IT WAS ",$fe
+>\tdc.b\t" STOLEN)  FOR ONE OF THE DOORS, ",$fe
+>\tdc.b\t"AFTER A LONG SEARCH THEY DECIDED",$fe
+>\tdc.b\t" TO BREAK THE LOCK AND PAY FOR  ",$fe
+>\tdc.b\t"      THE DAMAGE OUT OF THE     ",$fe
+>\tdc.b\t"PRIZE MONEY,  LATER THAT EVENING",$fe
+>\tdc.b\t"THE KEY WAS FOUND UNDER DESTINYS",$fe
+>\tdc.b\t" KIT, TANTALUS/DESTINY WAS TOLD ",$fe
+>\tdc.b\t" BY ONE OF THE OTHER ORGANISERS ",$fe
+>\tdc.b\t"    AND THIS WAS HIS REPLY:-    ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"(I WILL USE THE CLOSEST WORDS I ",$fe
+>\tdc.b\t"  ACTUALLY HEARD FROM TANTALUS  ",$fe
+>\tdc.b\t"   WHILE I STOOD CLOSE BY...)   ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"              ----              ",$fe
+>\tdc.b\t"WELL TO BE HONEST, WE ARE CLOSE ",$fe
+>\tdc.b\t"TO THE RED AS IT IS SO KEEP THIS",$fe
+>\tdc.b\t" QUIET, THESE PARTIES COST MONEY",$fe
+>\tdc.b\t"            YOU KNOW...         ",$fe
+>\tdc.b\t"              ----              ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"HEY TANTALUS, I GUESS YOU DIDN'T",$fe
+>\tdc.b\t"SEE ME STANDING THERE AS I THINK",$fe
+>\tdc.b\t"  YOU WOULD NOT HAVE SAID IT... ",$fe
+>\tdc.b\t"  WERE YOUR COMMENTS ALSO THE   ",$fe
+>\tdc.b\t"REASON FOR KEEPING ALL THE PRIZE",$fe
+>\tdc.b\t"MONEY, IT WAS OBVIOUS THAT I WAS",$fe
+>\tdc.b\t"GOING TO WIN THE COMP DUE TO THE",$fe
+>\tdc.b\t" LACK OF COMPETITION, NOW I AND ",$fe
+>\tdc.b\t"   A LOT OF OTHER PEOPLE HAVE   ",$fe
+>\tdc.b\t"  NOTHING TO SHOW FOR OUR HARD  ",$fe
+>\tdc.b\t"   WORK YOU FUCKING BASTARD!!!  ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"NO DISRESPECT TO GLITCH WHO WAS ",$fe
+>\tdc.b\t"THE UNFORTUNATE VICTIM OF HAVING",$fe
+>\tdc.b\t"HIS HARD DRIVE STOLEN, IT'S JUST",$fe
+>\tdc.b\t" THAT TANTALUS IS GOING TO GET  ",$fe
+>\tdc.b\t"ALL THE MONEY BACK FOR IT ANYWAY",$fe
+>\tdc.b\t"  FROM THE INSURANCE COMPANY... ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"     MESSAGE TO SHAGRATT/LSD    ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"I CAN'T WAIT FOR JESUS ON E'S 2.",$fe
+>\tdc.b\t" I JUST LOVE ALL THOSE FLASHING ",$fe
+>\tdc.b\t"COLOURS, BOB ROUTINES, ANIMATION",$fe
+>\tdc.b\t" AND ALL THE OTHER HARDCORE CODE",$fe
+>\tdc.b\t"      YOU MUST HAVE USED...     ",$fe
+>\tdc.b\t"DO YOU REALLY BELIEVE YOU SHOULD",$fe
+>\tdc.b\t" BE ABOVE ME IN THE UK CHART?! I",$fe
+>\tdc.b\t"  KNOW IT'S NOT YOUR FAULT THAT ",$fe
+>\tdc.b\t"ALL THOSE SAD LITTLE KIDS THINK ",$fe
+>\tdc.b\t" YOUR THE FUCKING BEST BUT YOU  ",$fe
+>\tdc.b\t"  COULD AT LEAST TELL THEM HOW  ",$fe
+>\tdc.b\t"    SHIT YOUR ROUTINES ARE!!!   ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"IF YOU WANT TO REPLY TO THIS CAN",$fe
+>\tdc.b\t"  YOU DO IT IN A GOOD DISK MAG. ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"RAW RULES - GRAPEVINE SUCKS SHIT",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"  - -- --- ---------- --- -- -  ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"  MESSAGE TO TELEMACH/(F)LAME   ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"HOW CAN YOU BE SUCH A SAD TWAT!!",$fe
+>\tdc.b\t" I HOPE IT WAS ONLY DEVPAC YOU  ",$fe
+>\tdc.b\t"  TOOK OFF MY HARD DRIVE WHEN I ",$fe
+>\tdc.b\t"  WALKED INTO THE ROOM, I DON'T ",$fe
+>\tdc.b\t" WANT TO HEAR THAT MY SOURCE WAS",$fe
+>\tdc.b\t"     PRINTED IN GRAPEVINE...    ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t" PARADROID'S PARTY GREETS GO TO ",$fe
+>\tdc.b\t"THESE GUYS FOR MAKING THE PARTY ",$fe
+>\tdc.b\t"       SLIGHTLY BEARABLE:-      ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t" DATA . MUNGO . TDK . GRAFFITI  ",$fe
+>\tdc.b\t"GEMINI . DOOD . FLAPJACK CHARLIE",$fe
+>\tdc.b\t" RAVEN . MUTANT MANGO . HYDLIDE ",$fe
+>\tdc.b\t"     NOVA . MEGAWOG . EVIL C    ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t" AND TO THE GUYS IN FAIRLIGHT I ",$fe
+>\tdc.b\t"  NEVER GOT TO MEET, I HOPE YOU ",$fe
+>\tdc.b\t"           LIKE THIS            ",$fe
+>\tdc.b\t"    SPLATTERHOUSE EXCLUSIVE!    ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t" THATS ENOUGH FROM ME SO I WILL ",$fe
+>\tdc.b\t"  HAND OVER TO THE FUNGUS MAN.  ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t" HELLO, MAJIC MUSHROOM HERE.... ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"HMM, I REALLY ENJOYED THE PARTY.",$fe
+>\tdc.b\t"  THE PARTY I MEAN IS THE ONE   ",$fe
+>\tdc.b\t"  IN AARS, DENMARK LAST XMAS!!  ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"      NOT THE DESTINY PARTY     ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"A COUPLE OF MESSAGES AND GREETZ ",$fe
+>\tdc.b\t"FROM ME THEN I WILL BUGGER OFF. ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"       TELEMACH/(F)LAME         ",$fe
+>\tdc.b\t" YOU DRUNKEN CUNT. WHY DID YOU  ",$fe
+>\tdc.b\t"NOT DIE FROM ALCOHOL POISONING? ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"    COLIN/EX WORLD OF TWIST     ",$fe
+>\tdc.b\t" I WISH YOU CAME TO THE PARTY,  ",$fe
+>\tdc.b\t" YOU WOULD HAVE SORTED OUT A    ",$fe
+>\tdc.b\t"   COUPLE OF SHITEBOXES!!       ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"     GREETINGS FROM ME TO:      ",$fe
+>\tdc.b\t"  SPLATT!, HOGSTER, EXECUTIONER ",$fe
+>\tdc.b\t" CEMI, GEMINI, FLAPJACK CHARLIE ",$fe
+>\tdc.b\t"  KERMIT, 8-BALL, MUTANT MANGO  ",$fe
+>\tdc.b\t"   DOOD, RAVEN, NOVA, HYDLIDE   ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"           MJM OUT.....         ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"      <<< RINK A DINK! >>>      ",$fe
+>\tdc.b\t"  AN EX-PARTY RELEASE IN 1993.  ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$fe
+>\tdc.b\t"                                ",$ff
+5bb5c NoSprite zero
+5bb60 GameColours w 8
+5bb70 GameBack w 8
+5bb80 GameFade zero | 16 steps
+5bc80 GameGfx bin data/end_game.bin | 85 lines, 3 planes * 30 bytes
+5da62 OverGfx bin data/end_over.bin
+5f844 ScrollFont bin data/end_font.bin | 56 characters, 8 * 15 pixels

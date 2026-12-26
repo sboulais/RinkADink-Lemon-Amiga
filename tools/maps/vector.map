@@ -1,0 +1,532 @@
+output vector.s
+title Credits, line vectors and the falling star
+include hardware.i
+entry 3c000
+equ SCREENB 5e2b4 | free memory behind this part
+expr 58000 ANIMATION1
+const ANIMATION1 $58000 | the three animations in the extra memory
+expr 65cd9 ANIMATION2
+const ANIMATION2 $65cd9
+expr 70ece ANIMATION3
+const ANIMATION3 $70ece
+lib vbl 3c302
+lib fade 3c226
+lib rotate 411ca S=1
+lib polyhead 4179c S=1 BPL=44
+417d6.5 ; the first point again
+lib clip 417ee S=1
+lib cliptailx 41960 S=1 FIRST=for_the_filled_plane SECOND=and_the_white_edge
+lib line 419b4 S=1
+lib border 41a64 S=1
+lib outline 41ab8 NAME=DrawEdge TITLE=A_complete_line_into_the_second_plane:_the_white_edge_of_the_square.
+lib fill 41b6c S=1
+lib polyvar 41ba6 S=1
+lib rotate 422ae S=2
+lib polyhead 42880 S=2 BPL=44
+rept 428be 11
+428d4 ; the first point again
+lib clip 428e2 S=2
+lib cliptail 42a54 S=2
+lib line 42aa4 S=2
+lib border 42b54 S=2
+lib fill 42ba8 S=2
+lib polyvar 42be2 S=2
+# The credits with their turntable, three animations with lines, and the way
+# to them: a square.  All of it was unpacked while the addresses were shown.
+3c000 Vectors code
+3c000.1 ; where to find everything
+3c01c.4 ; start: only COLOR00
+3c03c # All the colour fades are calculated in advance.
+3c03c.1 ; first name: 16 steps, 7 colours
+3c058 ; second name
+3c058.6 ; third name
+3c078.5 ; white -> black disc
+3c098.4 ; animations: black -> green
+3c0b8.4 ; green -> white
+3c0d4.3 ; white -> blue
+3c0f0.2 ; blue -> white
+3c10e ; white -> yellow
+3c10e.6 ; yellow -> black
+3c12e.5 ; star: black -> green background
+3c15c .wait2 code
+3c15c.2 ; exactly in time
+3c166 .toolate code
+3c166 ; too slow: black flash until the
+3c166.1 ; left button is pressed
+3c176 .intime code
+3c176 ; the disc rises
+3c176.1 ; "CODE"
+3c176.2 ; moves in and wobbles
+3c176.3 ; Paradroid
+3c176.5 ; the name: from far away and back
+3c1a0 ; "CODE" moves out
+3c1a0.1 ; "MUSIC"
+3c1a0.3 ; Nuke
+3c1ca.1 ; "GFX"
+3c1ca.3 ; Facet + Danny
+3c1f4.1 ; the disc leaves
+3c1f4.2 ; the square
+3c1f4.3 ; animations
+3c1f4.4 ; falling star
+3c20e ExtMem zero | extra memory: the animations are there
+3c212 FrameRoutine zero
+3c216 FramePtr zero | pointer to the frame counter
+3c21a UnpackPtr zero | (not used here)
+3c21e DiskPtr zero | (nor this one)
+3c222 SixthPtr zero | (the main program does not even set this one)
+# The black disc rises from below, out of a white flash.
+3c312 DiscRises code
+3c31a .step code
+3c31a.1 ; the colours
+3c31a.5 ; position: 120 lines down to 0
+3c338.1 ; top: bitplanes on
+3c338.2 ; bottom: repeat the last line
+3c356 DiscPositions w 8
+3c398 DiscWhite w 3
+3c39e DiscColours w 3
+3c3a4 DiscFade zero | 32 steps of 3 colours
+# A name comes from far away, very slowly at the end, and goes back.
+3c464 ShowName code
+3c464 ; far away
+3c464.1 ; and dark
+3c47c .frame code
+3c47c.3 ; one picture
+3c490 .wait code
+3c490.2 ; end of the table
+3c490.4 ; brightness
+3c490.5 ; distance
+3c4aa .done code
+3c4ac NameBlack zero
+3c4ca NameColours1 w 7 | pastel: the plasma for the names
+3c4d8 NameColours2 w 7
+3c4e6 NameColours3 w 7
+3c4f4 NameFade1 zero | 16 steps of 7 colours each
+3c5d4 NameFade2 zero
+3c6b4 NameFade3 zero
+# Titles on the disc.  Called once to bring one in, and once more to get rid of it.
+3c794 MoveTitle code
+3c794.4 ; is there a title at all?
+3c794.5 ; start at the right side
+3c7bc .in code
+3c7bc.3 ; until it is standing still
+3c7d0 .leave code
+3c7e0 .out code
+3c7e0.3 ; until it has gone
+# The disc leaves through the top of the screen, faster and faster.
+3c7f4 DiscLeaves code
+3c804 .frame code
+3c804.1 ; first line of the picture
+3c804.5 ; end of the picture: further up
+3c81c ; 3 planes * 28 bytes
+3c81c.2 ; not further than the last line
+3c838 .set code
+3c83e .plane code
+3c854.2 ; up to 8 lines per frame
+3c86e .speed code
+3c87a DiscSpeed zero
+3c87c CL_DiscLeaves cop
+3c8fa CL_LeaveHi cop
+3c8fe CL_LeaveLo cop
+3c918 CL_LeaveEnd cop
+# One frame of a title.  It moves in, stops, and wobbles like jelly: line y is moved
+# by y * y * amplitude * wave.
+3c93c DrawTitle code
+3c93c.1 ; swap the two buffers
+3c93c.4 ; the left margin: 18 bytes
+3c95e .plane code
+3c95e.4 ; 64 bytes per line and plane
+3c974 .wait code
+3c974.4 ; the source is one word narrower
+3c974.5 ; than the blit: mask the last word
+3c996.2 ; title
+3c996.4 ; x position
+3c9aa ; 3 planes * 10 words
+3c9aa.1 ; 48 lines
+3c9aa.4 ; wobbling?
+3c9aa.6 ; next value of the wave
+3c9d2 .line code
+3c9d2.4 ; y * y
+3c9ea ; * amplitude * wave
+3c9ea.5 ; round towards zero
+3c9fa .positive code
+3c9fc .straight code
+3c9fc.1 ; shift: x & 15
+3c9fc.3 ; and the word
+3ca0a .wait2 code
+3ca0a.3 ; one line of the title
+3ca22 ; next line on the screen
+3ca22.1 ; 3 * 18 bytes
+3ca22.6 ; state 0: 8 pixels to the left
+3ca42 ; arrived?
+3ca42.3 ; state 1: wobble
+3ca66 ; amplitude
+3ca70 .state1 code
+3ca70.2 ; less and less
+3ca70.4 ; state 2: stands still
+3ca94 .state2 code
+3ca94.2 ; faster and faster to the left
+3cab6 .faster code
+3cab6.2 ; gone?
+3cab6.4 ; state 3
+3cad2 .done code
+3cad8 TitleShifts w 8 | BLTCON0: x & 15, A -> D
+3caf8 TitleState zero | 0 in, 1 wobble, 2 stands or leaves, 3 gone
+3cafa TitleX w
+3cafc TitleWave zero
+3cafe TitleSpeed zero zero
+3cb00 TitleWavePtr p
+3cb04 TitlePtr zero
+3cb08 TitleScreen1 p
+3cb0c TitleScreen2 p
+3cb10 TitleLine zero
+3cb12 TitleAmplitude w
+3cb14 TitleWaves w 8
+3cf14 CL_DiscRises cop
+3cf9e CL_DiscCol0 cop
+3cfa2 CL_DiscCol2 cop
+3cfa6 CL_DiscCol4 cop
+3cfaa CL_DiscCol4b cop
+3cfac CL_DiscTop cop
+3cfb4 CL_DiscBottom cop
+# One picture of a zooming name: 96 * 20 pixels in 8 colours, in every size.
+#
+# HOW: a name is stored as a list of its EDGES - a pixel is set if it differs from
+# the one at its left.  To make it wider, the blitter puts each of the 96 columns, only
+# one dot wide, somewhere else, and then it fills the gaps in one go (exclusive
+# fill).  The height costs nothing: the copper shows each of the 20 lines again
+# and again, until its next WAIT.  Only these 21 WAITs have to be changed.
+3cfd8 DrawName code
+3cfd8.1 ; swap screens
+3cfd8.4 ; and their copper lists
+3cff2.2 ; jump at the end of the main list
+3d00e .wait1 code
+3d00e.5 ; clear
+3d02a ; 20 lines * 3 planes, 22 words
+3d02a.1 ; colours of this brightness
+3d046 .colour code
+3d046.3 ; half width, half height, distance
+3d046.4 ; perspective: size * 512
+3d05c ; / (512 + distance)
+3d066 .behind code
+3d066.1 ; x position of the 96 columns:
+3d066.2 ; from centre - width
+3d066.4 ; to centre + width
+3d080.6 ; 24.8 fixed point
+3d090.1 ; steps
+3d098 .column code
+3d0ae ; the name
+3d0b8 .wait2 code
+3d0b8.4 ; the source is 96 words wide
+3d0d4.1 ; right edge of the screen
+3d0d4.2 ; 60 lines * 1 word
+3d0e4 .copy code
+3d0e4.1 ; left of the screen: leave it out
+3d0e4.4 ; right of it: the end of the line
+3d0ee .inside code
+3d0ee.2 ; shift: x & 15
+3d0fc .wait3 code
+3d0fc.3 ; column of edges, one bit
+3d0fc.4 ; exclusive or with the screen,
+3d0fc.5 ; as the columns can share a pixel
+3d11a .next code
+3d120 .wait4 code
+3d120.2 ; now fill, all three planes
+3d140.1 ; last word (descending)
+3d158 ; now the height: 21 WAITs
+3d158.1 ; centre
+3d17a ; / 19
+3d17a.2 ; WAIT for the end of line 255
+3d186 .row code
+3d186.2 ; position in the copper list
+3d186.3 ; line of this WAIT
+3d186.5 ; normally the MOVE before is a NOP
+3d19c ; first one below line 255?
+3d19c.2 ; then it becomes the $ffdf WAIT
+3d1ac .above code
+3d1ac.2 ; or it comes at the end
+3d1ba NameShifts w 8 | BLTCON0: x & 15, A xor B
+3d1da NameScreen1 p
+3d1de NameScreen2 p
+3d1e2 NameRows1 p
+3d1e6 NameRows2 p
+3d1ea NameSize w 2 | half width, half height
+3d1ee NameDistance w
+3d1f0 NameBright zero
+3d1f2 NameWidthNow zero
+3d1f4 NameHeightNow zero
+3d1f6 NamePtr p
+3d1fa NameFadePtr p
+3d1fe NameColumns w 8
+3d2be NameDistances w 8 | 0 = end
+3d438 NameBrights w 8
+# Two screens of 20 lines with 3 planes, each with an empty line in front.
+3d5b0 NameEmpty zero fill w
+3d634 NameScreenA zero fill w
+3e084 NameEmptyA zero fill w
+3e108 NameScreenB zero fill w
+3eb58 NameEmptyB zero fill w
+# The disc with a title and a name.  Two playfields: the names (planes 1,3,5) in front of
+# the disc (planes 2,4); at the top, the title is in front.
+3ebdc CL_Credits cop
+3ec88 CL_DiscLines1 asm
+>line\tset\t$28
+>\trept\t31
+>\tdc.w\tline<<8|$5d,$fffe,COLOR00,$000\t; black behind the disc
+>\tdc.w\tline<<8|$bf,$fffe,COLOR00,$324
+>line\tset\tline+1
+>\tendr
+3ee78 CL_Title cop
+3ee96 CL_TitlePlanes cop
+3eec4 CL_TitleOn cop
+3eec8 CL_DiscLines3 asm
+>line\tset\t$48
+>\trept\t48
+>\tdc.w\tline<<8|$5d,$fffe,COLOR00,$000\t; black behind the disc
+>\tdc.w\tline<<8|$bf,$fffe,COLOR00,$324
+>line\tset\tline+1
+>\tendr
+3f1c8 CL_TitleOff cop
+3f1f0 CL_DiscLines4 asm
+>line\tset\t$78
+>\trept\t10
+>\tdc.w\tline<<8|$5f,$fffe,COLOR00,$000\t; black behind the disc
+>\tdc.w\tline<<8|$bf,$fffe,COLOR00,$324
+>line\tset\tline+1
+>\tendr
+3f290 CL_Name cop
+3f2d6 CL_NameColours cop
+3f2f2 CL_NameHi cop
+3f2f6 CL_NameLo cop
+3f300 CL_CreditsEnd cop
+# The two lists for the names: 21 WAITs, each with the addresses of one line.
+3f318 CL_NameRows1 asm
+>line\tset\t0
+>\trept\t21
+>\tdc.w\t($96+line)<<8|$0f,$fffe\t; changed: a line of the name
+>\tdc.w\tBPL1PTH,(NameScreenA+line*132)>>16,BPL1PTL,(NameScreenA+line*132)&$ffff
+>\tdc.w\tBPL3PTH,(NameScreenA+line*132+44)>>16,BPL3PTL,(NameScreenA+line*132+44)&$ffff
+>\tdc.w\tBPL5PTH,(NameScreenA+line*132+88)>>16,BPL5PTL,(NameScreenA+line*132+88)&$ffff
+>\tdc.w\t$1fe,$0000\t\t; or the WAIT for line 255
+>line\tset\tline+1
+>\tendr
+>\tdc.w\t$ffdf,$fffe
+>\tdc.w\tCOP2LC,CL_CreditsEnd>>16,COP2LC+2,CL_CreditsEnd&$ffff
+>\tdc.w\tCOPJMP2,$0000
+>\tdc.l\t0
+3f5cc CL_NameRows2 asm
+>line\tset\t0
+>\trept\t21
+>\tdc.w\t($96+line)<<8|$0f,$fffe\t; changed: a line of the name
+>\tdc.w\tBPL1PTH,(NameScreenB+line*132)>>16,BPL1PTL,(NameScreenB+line*132)&$ffff
+>\tdc.w\tBPL3PTH,(NameScreenB+line*132+44)>>16,BPL3PTL,(NameScreenB+line*132+44)&$ffff
+>\tdc.w\tBPL5PTH,(NameScreenB+line*132+88)>>16,BPL5PTL,(NameScreenB+line*132+88)&$ffff
+>\tdc.w\t$1fe,$0000\t\t; or the WAIT for line 255
+>line\tset\tline+1
+>\tendr
+>\tdc.w\t$ffdf,$fffe
+>\tdc.w\tCOP2LC,CL_CreditsEnd>>16,COP2LC+2,CL_CreditsEnd&$ffff
+>\tdc.w\tCOPJMP2,$0000
+# Three animations with lines, 256 frames each, from the disk.
+3f87c ShowAnimations code
+3f87c.4 ; first one
+3f89e.2 ; fade in
+3f89e.3 ; 250 frames
+3f8b2 .first code
+3f8b2.3 ; white flash
+3f8b2.4 ; second one
+3f8d4.1 ; and to the next colour
+3f8e2 .second code
+3f8e2.3 ; white flash
+3f8e2.4 ; third one
+3f912 .third code
+3f912.3 ; everything black
+# Fade to the next palette while the animation goes on, 32 steps.  a0 = palettes:
+# background and four brightnesses.
+3f924 FadeAnim32 code
+3f926 .step code
+3f926.2 ; blitter constant = background: into
+3f926.4 ; COLOR00 of all the 224 lines,
+3f940.1 ; 20 bytes apart in the copper list
+3f940.3 ; 15 colours for 4 planes: only the
+3f940.4 ; number of bits is important
+# The same with 16 steps.
+3f994 FadeAnim16 code
+3f996 .step code
+3f996.2 ; background
+3f9b0.3 ; colours
+# One frame of the animation, a list of lines: x1,y1,x2,y2 as bytes.
+#
+# HOW: the lines look so smooth because the picture is shown FOUR times: planes 1 and 2
+# show it as it is, planes 3 and 4 one line below, and the scroll register moves
+# planes 1 and 3 one pixel to the right.  So the colour of a pixel is the number of bits
+# that are set in a square of 2*2: anti-aliasing for free!
+3fa04 DrawFrame code
+3fa04.2 ; swap screens
+3fa04.5 ; one line further down
+3fa56 .wait code
+3fa56.4 ; clear: 224 lines * 14 words
+3fa78 .wait2 code
+3fa78.3 ; where we are in the animation
+3fa94.2 ; solid lines
+3faaa .line code
+3faaa.1 ; end of the animation?
+3faaa.3 ; end of the frame?
+3fabc.1 ; x1
+3fabc.2 ; y1
+3fabc.3 ; x2
+3fabc.4 ; y2
+3faca .restart code
+3fad0 .endframe code
+3fad8 .wait3 code
+3fae6 Unused zero
+3fae8 AnimScreen1 p
+3faec AnimScreen2 p
+3faf0 AnimStart l
+3faf4 AnimPtr l
+# A normal line.   d0,d1 - d2,d3    a0 = screen, 28 bytes per line
+3faf8 AnimLine code
+3faf8.2 ; always from top to bottom
+3fb04 .down code
+3fb0e .notpoint code
+3fb0e.1 ; address = y*28 + x/8
+3fb0e.5 ; now the octant
+3fb26 .right code
+3fb2e .flat code
+3fb2e.1 ; 4*dy
+3fb2e.3 ; 4*dy - 2*dx
+3fb40 .wait code
+3fb40.2 ; Bresham: start value,
+3fb40.4 ; length,
+3fb56 ; steps,
+3fb56.2 ; octant
+3fb6e ; address
+3fb6e.2 ; go
+3fb7a .done code
+3fb80 AnimOctants b 8 | BLTCON1: octant + LINE
+3fb88 AnimShifts w 8 | BLTCON0: x & 15, A+C+D, or
+# The window for the animations.  Its left and bottom edge are two sprites; the other
+# two sides are made by COLOR00.
+3fba8 CL_Anim cop
+3fc16 CL_AnimColours cop
+3fc5e CL_Anim1Hi cop
+3fc62 CL_Anim1Lo cop
+3fc66 CL_Anim2Hi cop
+3fc6a CL_Anim2Lo cop
+3fc6e CL_Anim3Hi cop
+3fc72 CL_Anim3Lo cop
+3fc76 CL_Anim4Hi cop
+3fc7a CL_Anim4Lo cop
+3fcac CL_AnimLines asm
+>\tdc.w\t$3857,$fffe,COLOR00
+# FadeAnim32 and FadeAnim16 write the background into this word and every 20 bytes.
+3fcb2 CL_AnimBack asm
+>\tdc.w\t$000,$38c9,$fffe,COLOR00,$513,$38e1,$fffe
+>line\tset\t$39
+>\trept\t223
+>\tdc.w\t(line&$ff)<<8|$57,$fffe,COLOR00,$000\t; left edge
+>\tdc.w\t(line&$ff)<<8|$c9,$fffe,COLOR00,$513\t; right edge
+>\tdc.w\t(line&$ff)<<8|$e1,$fffe\t; (this one also crosses line 255)
+>line\tset\tline+1
+>\tendr
+40e2c CL_AnimEnd cop
+# A square: it comes from an outline, tumbles, and becomes the window of the animations.
+40e60 SquareToWindow code
+40e60 ; fill both of the screens
+40e62 .first code
+40e7e.1 ; two waves for the distance
+40e8a .frame code
+40e8a.3 ; does it turn already?
+40e8a.4 ; its shape: from a rectangle that
+40e8a.5 ; is as high as the screen
+40ea4 ; to a square
+40eb2 .shaped code
+40eb2.3 ; + 512
+40eb2.5 ; here it starts to turn backwards
+40ece .noturn code
+40ece.1 ; end of the table?
+40ece.2 ; stand still
+40ece.3 ; background: like the next effect
+40edc .colour code
+40ef0 SquareColours w 8
+40f30 SquareWave1 w 8 | distance: -1 = end
+41040 SquareWave2 w 8
+# One frame of the square.
+41150 DrawSquare code
+41150.1 ; swap the two screens
+41168.4 ; second plane
+41194 .wait code
+41194.4 ; clear: 560 lines * 44 bytes
+411b2.1 ; rotate the 4 points
+411b2.2 ; outlines
+411b2.3 ; fill
+41ee2 Points1 w 3 | x,y,z: 4 points
+41efa PointPairs1 w 2 | lines as pairs of points: not used
+41f0e LineTable1 w 8 | offsets of the lines
+4213e CL_Square cop
+421b8 CL_SquareBack cop
+421bc CL_SquareHi1 cop
+421c0 CL_SquareLo1 cop
+421c4 CL_SquareHi2 cop
+421c8 CL_SquareLo2 cop
+# The way out: a star with 12 points falls towards us, until it covers the screen.
+421e2 FallingStar code
+421e2.3 ; ten frames of nothing
+421ee .wait code
+4220a ; green background
+42212 .colour code
+42212.5 ; nearer
+42238 .nearer code
+42238.3 ; near enough
+42254 .done code
+# One frame of the star.
+42256 DrawStar code
+42256.1 ; swap the two screens
+4227a .wait code
+4227a.4 ; clear: 280 lines * 44 bytes
+42296.1 ; rotate the 12 points
+42296.2 ; outline
+42296.3 ; fill
+42f1e Points2 w 3 | x,y,z: 12 points
+42f66 PointPairs2 w 2 | lines as pairs of points: not used
+42f96 LineTable2 w 8 | offsets of the lines
+431c6 CL_Star cop
+4324c CL_StarBack cop
+43250 CL_StarHi cop
+43254 CL_StarLo cop
+4329e NoSprite zero
+432a2 DiscSpace zero fill w | 12 empty lines above the disc
+43692 DiscGfx bin data/vector_disc.bin | 90 lines, 3 planes * 28 bytes
+4541a DiscLastLine w 14 | shown again and again
+4546e DiscFloor w 11 | the same line, 44 bytes wide
+454c6 StarFrame w 11 | lines for the frame of the star
+# The three titles: 48 lines, 3 planes * 18 bytes.
+455ce TitleCode bin data/vector_code.bin
+45fee TitleMusic bin data/vector_music.bin
+46a0e TitleGfx bin data/vector_gfx.bin
+# And the names, as edges: only bit 15 of each word is used.  20 lines, 3 planes, 96 words.
+4742e NameParadroid bin data/vector_paradroid.bin
+4a12e NameNuke bin data/vector_nuke.bin
+4ce2e NameFacetDanny bin data/vector_facet.bin
+4fb2e TitleScreenA zero fill w | 256 * 48 pixels, 3 planes
+51fee TitleScreenB zero fill w
+# Left and bottom edge of the animation window.
+544ae WindowLeft w 2
+54836 WindowBottom w 2
+54bc6 AnimBlack zero | background and four brightnesses
+54bd0 AnimWhite w 5
+54bda AnimGreen w 5
+54be4 AnimBlue w 5
+54bee AnimYellow w 5
+54bf8 AnimFade1 zero | 32 steps
+54d38 AnimFade2 zero | 16 steps
+54dd8 AnimFade3 zero
+54e78 AnimFade4 zero
+54f18 AnimFade5 zero
+54fb8 AnimFade6 zero | 32 steps
+550f8 StarBlack zero
+550fa StarGreen w
+550fc StarFade zero | 32 steps
+# From here on only screens: two for the animations, and two for the square and the star.
+5513c AnimScreenA zero fill w
+569d8 AnimScreenB zero fill w
+58274 ScreenA zero fill w | (the other one is SCREENB, behind the part)

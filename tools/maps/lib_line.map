@@ -1,0 +1,25 @@
+# A line for the blitter fill: one dot per scanline only (SING), exclusive or.
+#   d0,d1 - d2,d3    a5 = table of the line addresses
++0 DrawLine{S} code
++0.2 ; always from top to bottom
++0.5 ; horizontal: not needed at all
++e .down code
++e ; address = line table + x/8
++1e ; now the octant
++2a .right code
++2a.2 ; steep enough: leave out the last
++2a.3 ; dot, the next line starts there
++34 .steep code
++3c .flat code
++3c.1 ; 4*dy
++3c.3 ; 4*dy - 2*dx
++4c ; + screen
++50 .wait code
++50.2 ; Bresham: start value,
++50.4 ; length,
++6a ; octant, address,
++6a.3 ; and the two steps
++6a.4 ; go
++82 .none code
++88 LineOctants{S} b 8 | BLTCON1: octant + SING + LINE
++90 LineShifts{S} w 8 | BLTCON0: x & 15, A+C+D, exclusive or

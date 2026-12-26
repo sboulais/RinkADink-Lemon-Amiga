@@ -1,0 +1,528 @@
+output zoom.s
+title The rotozoomer
+include hardware.i
+entry 3c000
+equ SCREEN 5f212 | free memory behind this part
+expr 62182 SCREEN+$2f70
+expr 63e92 SCREEN+$4c80
+expr 65b12 SCREEN+$6900
+expr 68b12 SCREEN+$9900
+lib vbl 3c0e4
+lib convert 3c094
+lib polyhead 3d81a S= BPL=44
+3d854.5 ; the first point again
+lib clip 3d86c S=
+lib cliptail 3d9de S=
+lib border 3dad6 S=
+lib fill 3db2a S=
+lib polyvar 3db64 S=
+# A picture turns and zooms: 192 * 192 pixels in blocks of 4 * 4, any of 4096 colours, 25
+# times per second on a 68000.  "THIS IS 68000 AND AMIGA HARDWARE IN PERFECT HARMONY!!!"
+#
+# HOW: as in the plasma there is no bitmap, the copper list is the picture.  But the copper
+# needs 8 pixels for each MOVE, so blocks of 4 pixels are impossible... unless:
+#
+#   - One line of graphics is repeated all the time.  It has stripes, 4 pixels wide, in
+#     COLOR01, nothing, COLOR02, nothing, COLOR03...  Four bitplanes give 15 stripes and
+#     six sprites (COLOR17-19, 21-23, 25-27) another 9.  These 24 colours are loaded
+#     during the horizontal blank, in the first line of every 4.
+#   - Between the stripes COLOR00 is visible, and there the copper changes it 24 times
+#     per line, while the beam is running.
+#
+# That makes 48 columns with only 24 MOVEs in the visible part.  For the first kind only one
+# word per block has to be written, and the CPU does it itself.  The second kind needs 4 of
+# them (all the four lines): this is a job for the blitter, as in the plasma.
+#
+# The texture has 128 * 128 pixels, and each of its lines takes 256 bytes, so an address
+# is built with two ANDs and a table.  It exists in 8 brightnesses for the fade: 256 KB
+# of extra memory, prepared while the picture is shown.
+3c000 Zoom code
+3c000.1 ; where to find everything
+3c01c.1 ; our own interrupt routine
+3c01c.2 ; the picture falls in
+3c01c.3 ; textures; the screen changes
+3c01c.4 ; the square
+3c01c.5 ; the rotozoomer
+3c01c.6 ; and away
+3c03e ; the old interrupt routine
+3c04a ExtMem zero
+3c04e FrameRoutine zero
+3c052 FramePtr zero
+3c056 UnpackPtr zero
+3c05a DiskPtr zero
+3c05e ScrollOn zero
+# Every frame: move the text, and go on with the interrupt of the main program (behind its
+# MOVEM and LEA).
+3c060 ZoomInt code
+3c060.4 ; next step of the text
+3c07a .noscroll code
+3c084 ConvertScroller code
+3c0b2 ScrollChars asm
+>\tdc.b\t" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,![]:;-+=/*",0
+# The picture falls into the screen and swings up and down until it stands still.
+3c0f4 PictureFalls code
+3c10a .wait1 code
+3c10a.4 ; clear the high screen
+3c12a.1 ; 840 lines * 32 bytes
+3c138 .wait2 code
+3c14e .wait3 code
+3c14e.2 ; and copy the picture to its middle
+3c16e ; 6 planes * 128 lines
+3c174 .wait4 code
+3c174.4 ; COLOR01-31
+3c188 .colour code
+3c190 .wait code
+3c190.3 ; 6 planes, half brightness: on
+3c1a4 .swing code
+3c1a4.2 ; smaller and smaller
+# One frame of it: position = cosine * size.
+3c1b4 SwingPicture code
+3c1ca.4 ; never outside of the screen
+3c1e4 .ok1 code
+3c1ee .ok2 code
+3c1ee ; 6 planes * 16 bytes
+3c1ee.1 ; + middle
+3c1fe .plane code
+3c21c SwingAngle zero
+3c21e SwingSize w
+3c220 CL_Swing cop
+3c23a CL_SwingMode cop
+3c28a CL_SwingColours cop
+3c308 CL_SwingPlanes cop
+# The picture is still there while the textures are calculated.  Then the background is
+# replaced: purple from the top, blue from the bottom.
+3c358 PrepareZoom code
+3c358.3 ; the same colours
+3c372 .colour code
+3c372.4 ; a list for the normal picture
+3c38a ; character codes
+3c38a.1 ; 8 textures
+3c38a.3 ; the last line but one of the
+3c38a.4 ; upper half: sprites on again,
+3c38a.5 ; the next line: other border
+3c3ca .wait35 code
+3c3ca.3 ; exactly in time
+3c3d8 .toolate code
+3c3d8 ; black flash: too slow
+3c3e8 .intime code
+3c3ea .down code
+3c3ea.1 ; purple gets higher
+3c3ea.2 ; and blue as well
+3c3ea.4 ; line 255: that WAIT goes, and
+3c3ea.5 ; the other one takes its place
+3c414 .up code
+3c42a .away code
+3c42a.3 ; now they eat the picture
+# The square, this time with a real 3D rotation.
+3c444 ShowSquare code
+3c456 .wait code
+3c456.2 ; 64 frames
+3c460 .frame code
+3c460.1 ; brighter
+3c460.3 ; to the middle
+3c460.5 ; and away
+# The rotozoomer itself: one picture every two frames.
+3c484 ShowZoom code
+3c484.3 ; start the text
+3c4a4 ; position in the texture, 16.16
+3c4a4.2 ; (these two are not used)
+3c4d4 ; zoom
+3c4d4.1 ; 7 steps of brightness
+3c4de .bright code
+3c4e0 .fade code
+3c4e0.2 ; two frames
+3c4fc ; next brighter texture
+3c4fc.2 ; 952 pictures
+3c50e .run code
+3c52a .closer code
+3c52a.2 ; zoom in: only a few pixels are left
+3c52a.4 ; stop the text
+3c542 - zero
+# The square becomes a frame, the frame a line, and then the tiny LEMON. logo comes,
+# gets its full stop, and falls down.
+3c546 LeaveZoom code
+3c558 .wait1 code
+3c562 .smaller code
+3c562.4 ; the tiny logo
+3c580 .wait2 code
+3c58a .logo code
+3c58a.1 ; from the left: HSTART
+3c5a0 .stop code
+3c5a0.3 ; the full stop is faster
+3c5a0.5 ; now it belongs to the logo
+3c5c6.3 ; and its own sprite is not needed
+3c5e8 ; 121 frames
+3c5ec .fall code
+3c5ec.2 ; control words of both sprites
+3c5ec.5 ; gravity
+3c610.2 ; at the floor?
+3c610.5 ; yes: bounce with half of the speed
+3c62a.2 ; too slow for that?
+3c638 .bounce code
+3c646 .air code
+3c646.2 ; 9 lines high
+3c646.4 ; bit 8 of VSTART
+3c65e .low1 code
+3c65e ; bit 8 of VSTOP
+3c668 .low2 code
+3c68c LogoSpeed l | 16.16
+3c690 LogoY w
+3c692 LogoControl l
+3c696 LogoPos l | HSTART, the rest is zero
+# One step of the frame: every side goes one or two pixels to the middle.
+3c69a SmallerFrame code
+3c69a ; left side: a sprite
+3c69a.1 ; right side
+3c69a.2 ; top: two WAITs
+3c69a.4 ; bottom
+3c6be ; is it above line 256 now?
+3c6be.2 ; then this WAIT must go to the end
+3c6dc .above code
+3c6e6 .shorter code
+3c6e6.1 ; one byte less at both ends
+3c702 FrameWait w
+3c704 FrameEnds p
+3c70c CL_Frame cop
+3c79c CL_FrameTop cop
+3c7a8 CL_FrameTop2 cop
+3c7c0 CL_FrameLine255 cop
+3c7c4 CL_FrameBottom cop
+3c7cc CL_FrameBottom2 cop
+3c7d8 CL_FrameLast cop
+3c7f0 FrameGfx w 12 | the horizontal lines
+3c808 SpriteLeft bin data/zoom_sprite_left.bin
+3cb18 SpriteRight bin data/zoom_sprite_right.bin
+3ce28 CL_TinyLogo cop
+3ce6a CL_Sprite2Hi cop
+3ce6e CL_Sprite2Lo cop
+3ce82 CL_Sprite5Hi cop
+3ce86 CL_Sprite5Lo cop
+3ced8 EmptyLine zero
+# The tiny LEMON. logo: two sprites, the full stop, and the second sprite with it.
+3cf06 SpriteStop w 2
+3cf16 SpriteLogo1 w 2
+3cf42 SpriteLogo2 w 2
+3cf6e SpriteLogo2Stop w 2
+# Colours of the square: next step every 6 frames.
+3cf9a FadeSquare code
+3cfa4 .notready code
+3cfae .step code
+3cfae.2 ; upper half
+3cfae.3 ; lower half
+3cfda SquareWait b
+3cfdb SquareReady zero
+3cfdc SquareColours p 2
+3cfe4 SquareUpper w 11
+3cffa SquareLower w 10
+# Clear two lines of the picture at the top and two at the bottom.
+3d00e EatPicture code
+3d026 ; 2 lines * 6 planes
+3d02c .wait code
+3d02c.4 ; further down
+3d04a ; and further up
+3d05a EatTop p
+3d05e EatBottom p
+3d062 CL_Picture cop
+3d0cc CL_PictureColours cop
+3d182 CL_UpperEdge cop
+3d18a CL_Edge255 cop
+3d18e CL_LowerEdge cop
+3d196 CL_EdgeLast cop
+# One frame of the square.
+3d1ae DrawSquare code
+3d1ae.1 ; swap the two screens
+3d1d4 .wait code
+3d1f2.1 ; rotate the 4 points
+3d1f2.2 ; outline
+3d1f2.3 ; fill
+# Rotate the points around three axes and project them.  This is the complete version of
+# the routine; the other parts have only the last rotation.
+#   Points: x,y,z    NumPoints    result: x,y in Points2D
+3d20a RotatePoints code
+3d20a ; cosine = sine + 90 degrees
+3d21e.1 ; angles = angles + steps
+3d21e.5 ; modulo 512 steps
+3d240.2 ; sine and cosine of the angles
+3d286 .point code
+3d286.3 ; around the Y axis
+3d298.4 ; 2.14 -> 1.15
+3d2a8.2 ; around the X axis
+3d2ca ; around the Z axis
+3d2dc.6 ; perspective: *512,
+3d2f0 ; / (z + distance)
+3d2fc .behind code
+3d2fc ; centre
+3d30e CosX zero
+3d310 SinX zero
+3d312 CosY zero
+3d314 SinY zero
+3d316 CosZ zero
+3d318 SinZ zero
+3d31a Sine w 8 | 90 degrees of sine, and then
+3d41a Cosine w 8 | 512 steps of cosine
+# A line for the blitter fill: one dot per scanline only (SING), exclusive or.
+#   d0,d1 - d2,d3    a5 = table of the line addresses
+3da2e DrawLine code
+3da2e.4 ; horizontal: not needed
+3da38 .down code
+3da38 ; address = line table + x/8
+3da48 ; octant
+3da54 .right code
+3da54.2 ; steep enough: leave out the last
+3da54.3 ; dot, the next line starts there
+3da5e .steep code
+3da66 .flat code
+3da76 ; + screen
+3da7a .wait code
+3da94.4 ; go
+3daac .none code
+3daae LineOctants b 8 | BLTCON1: octant + SING + LINE
+3dab6 LineShifts w 8 | BLTCON0: x & 15, A+C+D, exclusive or
+3dea0 Points w 3 | x,y,z
+3deb8 PointPairs w 2 | lines as pairs of points: not used
+3decc LineTable w 8 | offsets of the lines
+3e0f4 CL_Square cop
+3e166 CL_SquareHi cop
+3e16a CL_SquareLo cop
+3e16e CL_SquareUpper cop
+3e17a CL_SquareLower cop
+# One picture of the rotozoomer.
+#   d0/d1 = u and v, 16.16    d2/d3 = steps    d6 = $fe    a0 = texture
+#   a1 = v -> line of the texture    a2 = list    a4 = BLTADAT    a5 = BLTSIZE
+3e194 DrawZoom code
+3e194.1 ; swap the two copper lists
+3e1b4.2 ; zoom: a slow wave
+3e1b4.4 ; one step further
+3e1d8.1 ; + minimum
+3e1d8.3 ; move through the texture; the
+3e1d8.4 ; bigger the pixels, the slower
+3e20e.1 ; change of the rotation speed:
+3e20e.4 ; 64 pictures more and more,
+3e22c ; then hold it, then the other way
+3e242 .changed code
+3e24e .same code
+3e24e ; only D: constant from BLTADAT
+3e24e.2 ; next line: 204 bytes further
+3e26c.1 ; sine and cosine
+3e26c.4 ; turn
+3e28e.1 ; du = cos * zoom
+3e28e.2 ; dv = sin * zoom
+3e2a4.2 ; texture + brightness
+3e2a4.6 ; first MOVE to a stripe colour
+3e2c6 ; 25 MOVEs further: COLOR00
+3e2c6.1 ; centre
+3e2c6.2 ; 128 texels * 2
+3e2da ; go back 24 columns
+repeat 3e2da 2 24
+3e33a ; and 24 rows: the upper left corner
+repeat 3e33a 2 24
+3e39a ; columns 0 to 7 of 48
+3e39c .column1 code
+3e39c ; first a stripe, by the CPU
+repeat 3e3a0 10 24
+3e3a0 ; u
+3e3a0.3 ; v
+3e3a0.6 ; address
+3e3a0.7 ; colour into the first line of 4
+3e3a0.8 ; next row
+3e610 ; displacements end at 32767
+repeat 3e614 10 24
+3e888 ; top of the next column
+3e890 ; now COLOR00: BLTDPT
+repeat 3e896 11 48
+3e896.7 ; BLTADAT
+3e896.8 ; BLTSIZE: 1 word * 4 lines
+3edd6 ; top of the next column
+3edde ; next MOVEs
+3ede6 ; leave out the border colour
+3ede8 ; columns 8 to 47
+3edea .column2 code
+repeat 3edee 10 24
+repeat 3f062 10 24
+repeat 3f2e4 11 48
+3f83a WaveAngle w
+3f83c WaveSpeed w
+3f83e ZoomMin w
+3f840 TurnChange w
+3f842 TurnCount w
+3f844 TurnWait w
+3f846 TexturePtr zero
+3f84a TextureOffset zero | + $8000: next brightness
+3f84e TurnSpeed w
+3f850 ZoomNow zero
+3f852 Unused1 zero
+3f856 Unused2 zero
+3f85a TextureU l
+3f85e TextureV l
+3f862 TurnAngle w
+3f864 Lists1 p | copper lists: visible,
+3f868 Lists2 p | hidden
+# v * 128: offset of the texture line.  Only the first 256 bytes are ever used.
+3f86c TextureLines w 8
+# 4096 steps.  The second table is -sine, or cosine a quarter further.
+4086c BigCosine w 8
+4106c BigSine bin data/zoom_sine.bin
+4306c ZoomWave w 8 | 512 steps
+# One step of the text at the bottom.  It moves two pixels per frame, and every 8th frame
+# the hidden buffer, shifted by a word, is shown.  To have no slow frame at all, the
+# copy is done in 8 slices of 2 lines.
+4346c ScrollText code
+4346c.1 ; the colours of the letters move:
+4346c.2 ; other start in the second plane
+43480.4 ; end of the table
+43498 .colours code
+43498.1 ; time to swap?
+434b8.1 ; two planes with the text
+434dc .noswap code
+434dc.2 ; one word to the left
+434dc.4 ; lines done so far
+434f6 ; two lines of 26 bytes
+43510.1 ; BPLCON1
+4352e ; last slice?
+4352e.4 ; two new letters at the right
+43552.4 ; end of the text: from the start
+43562 .got1 code
+4356e .got2 code
+4356e.1 ; 16 lines of 50 characters
+repeat 43582 5 15
+43696 .done code
+4369c ScrollCount zero
+4369d ScrollFine b
+4369e ScrollLine zero
+4369f ScrollSwap zero
+436a0 ScrollPtr p
+436a4 Buffer1 p
+436a8 Buffer2 p
+436ac ShinePtr p
+436b0 ShineTable w 8 | offsets, 104 bytes = 4 lines; -1 = end
+436d0 ScrollerText asm
+>\tdc.b\t"        NOT ANOTHER ROTATION ROUTINE!!! WELL ITS NOT "
+>\tdc.b\t"THE BIGGEST BUT I THINK ITS ONE OF THE BEST... IT CAN "
+>\tdc.b\t"HANDLE UP TO 4096 COLOURS, RUNS AT 25 FRAMES PER "
+>\tdc.b\t"SECOND, SCREEN SIZE = [192 X 192] / MADE FROM [4 X 4] "
+>\tdc.b\t"PIXEL BLOCKS, YOU CAN ALSO ZOOM IN REAL CLOSE UNLIKE "
+>\tdc.b\t"MOST OTHER WOBBLY UN-COLOURFUL VERSIONS I HAVE SEEN, "
+>\tdc.b\t"AND THERE IS NO PRECALCULATION OR ANIMATION, UNLIKE 99 "
+>\tdc.b\t"PERCENT OF ALL OTHERS... THIS IS 68000 AND AMIGA "
+>\tdc.b\t"HARDWARE IN PERFECT "
+>\tdc.b\t"HARMONY!!!                                              "
+>\tdc.b\t"   "
+>\tdc.b\t$ff
+438c4 CL_Zoom cop
+4397a CL_ZoomHi cop
+4397e CL_ZoomLo cop
+43984 CL_ZoomEnd cop
+43a22 - b
+43a23 CL_ScrollFine b
+43a24 - cop
+43a26 CL_ScrollPlanes cop
+43a36 CL_ShineHi cop
+43a3a CL_ShineLo cop
+# The two lists for the picture: 48 * 4 lines with 51 instructions each.
+43a70 CL_List1 asm
+>line\tset\t$47
+>\trept\t48
+>border\tset\t$524
+>\tifgt\tline-$a6
+>border\tset\t$245
+>\tendc
+>\tdc.w\t(line&$ff)<<8|$df,$fffe\t; first line of 4: 24 stripes
+>\tdc.w\tCOLOR01,$fff,COLOR02,$fff,COLOR03,$fff,COLOR04,$fff
+>\tdc.w\t$1fe,border\t\t\t; COLOR00 in the middle line
+>\tdc.w\tCOLOR05,$fff,COLOR06,$fff,COLOR07,$fff,COLOR08,$fff
+>\tdc.w\tCOLOR09,$fff,COLOR10,$fff,COLOR11,$fff,COLOR12,$fff
+>\tdc.w\tCOLOR13,$fff,COLOR14,$fff,COLOR15,$fff
+>\tdc.w\tCOLOR17,$fff,COLOR18,$fff,COLOR19,$fff
+>\tdc.w\tCOLOR21,$fff,COLOR22,$fff,COLOR23,$fff
+>\tdc.w\tCOLOR25,$fff,COLOR26,$fff,COLOR27,$fff
+>\tdcb.l\t24,COLOR00<<16|$fff\t; and 24 times COLOR00
+>\tdc.w\tCOLOR00,border
+>line\tset\tline+1
+>\trept\t3
+>\tdc.w\t(line&$ff)<<8|$df,$fffe\t; the other three
+>\tdc.w\tDMACON,$0020\t\t; no sprite DMA: they stay as they are
+>\tdcb.l\t24,$1fe<<16\t\t; only to keep the time
+>\tdcb.l\t24,COLOR00<<16|$fff
+>\tdc.w\tCOLOR00,border
+>line\tset\tline+1
+>\tendr
+>\tendr
+>\tdc.w\tCOP2LC,CL_ZoomEnd>>16,COP2LC+2,CL_ZoomEnd&$ffff
+>\tdc.w\tCOPJMP2,$0000
+4d37c CL_List2 asm
+>line\tset\t$47
+>\trept\t48
+>border\tset\t$524
+>\tifgt\tline-$a6
+>border\tset\t$245
+>\tendc
+>\tdc.w\t(line&$ff)<<8|$df,$fffe\t; first line of 4: 24 stripes
+>\tdc.w\tCOLOR01,$fff,COLOR02,$fff,COLOR03,$fff,COLOR04,$fff
+>\tdc.w\t$1fe,border\t\t\t; COLOR00 in the middle line
+>\tdc.w\tCOLOR05,$fff,COLOR06,$fff,COLOR07,$fff,COLOR08,$fff
+>\tdc.w\tCOLOR09,$fff,COLOR10,$fff,COLOR11,$fff,COLOR12,$fff
+>\tdc.w\tCOLOR13,$fff,COLOR14,$fff,COLOR15,$fff
+>\tdc.w\tCOLOR17,$fff,COLOR18,$fff,COLOR19,$fff
+>\tdc.w\tCOLOR21,$fff,COLOR22,$fff,COLOR23,$fff
+>\tdc.w\tCOLOR25,$fff,COLOR26,$fff,COLOR27,$fff
+>\tdcb.l\t24,COLOR00<<16|$fff\t; and 24 times COLOR00
+>\tdc.w\tCOLOR00,border
+>line\tset\tline+1
+>\trept\t3
+>\tdc.w\t(line&$ff)<<8|$df,$fffe\t; the other three
+>\tdc.w\tDMACON,$0020\t\t; no sprite DMA: they stay as they are
+>\tdcb.l\t24,$1fe<<16\t\t; only to keep the time
+>\tdcb.l\t24,COLOR00<<16|$fff
+>\tdc.w\tCOLOR00,border
+>line\tset\tline+1
+>\tendr
+>\tendr
+>\tdc.w\tCOP2LC,CL_ZoomEnd>>16,COP2LC+2,CL_ZoomEnd&$ffff
+>\tdc.w\tCOPJMP2,$0000
+56c88 TextBuffers zero | two buffers, 26 bytes per line, 2 planes
+56fc8 ScrollFont bin data/zoom_font.bin | 50 characters, 8 * 16 pixels
+572e8 ShineGfx bin data/zoom_shine.bin | colours of the letters
+57968 NoSprite zero
+# One line with the stripes, see above: 4 pixels of COLOR01, 4 of COLOR00, COLOR02...
+5796c Stripes w 8
+# The sprites with the last 9 stripes.
+579ac StripeSprites w 6
+579c4 StripeSprite2 w 6
+579dc StripeSprite3 w 6
+579f4 StripeSprite4 w 6
+57a0c StripeSprite5 w 6
+57a24 StripeSprite6 w 6
+57a3c FrameSprite1 w 2 | the right side of the frame
+57a58 FrameSprite2 w 2
+# Make the textures in 8 brightnesses, 256 KB, in the extra memory.
+57a70 MakeTextures code
+57a8a .halfbright code
+57a8a.1 ; COLOR00-31, and the
+57a8a.2 ; half brightness colours 32-63
+57aa0.1 ; 8 palettes of 64 colours
+57aa0.3 ; (the texture is stored backwards)
+57abe .texture code
+57abe.2 ; next palette
+# One of them: colour number * 2 -> colour.
+57ad4 MakeTexture code
+57adc .line code
+57ade .pixel code
+repeat 57ade 3 8
+57b1e.1 ; next line: + 256
+57b2e Palette64 zero | 64 colours of the picture
+57b6e PaletteHalf zero
+57bae PaletteFade zero | 8 times 64 colours
+57fae PictureColours w 8
+57fb0 PictureColour1 w 8
+57fee PictureGfx bin data/zoom_picture.bin | 128 * 128 pixels, 6 planes
+5afee PictureChunky bin data/zoom_chunky.bin | the same: one byte per pixel, colour * 2
+# Fade 64 colours from black, 8 steps.   a0 = colours, a1 = destination
+5efee MakePaletteFade code
+5eff8 .colour code
+5eff8 ; red
+repeat 5f00a 4 7
+5f050.3 ; green
+repeat 5f068 4 7
+5f0ae.3 ; blue
+repeat 5f0c4 3 8
+5f112 FadeTable w 8 | 16 brightnesses, 8 steps

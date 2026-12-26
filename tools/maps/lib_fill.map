@@ -1,0 +1,4 @@
+# Fill the hidden screen: descending, so from the last word upwards.
++0 FillScreen{S} code
++0.2 ; A -> D, exclusive fill, descending
++20.1 ; last word of the screen

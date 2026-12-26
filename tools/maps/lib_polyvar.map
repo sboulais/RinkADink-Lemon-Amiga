@@ -1,0 +1,12 @@
++0 NumPoints{S} w
++2 AngleSteps{S} w 3 | per frame
++8 Distance{S} w
++a CentreX{S} w
++c CentreY{S} w
++e Screen1{S} p
++12 Screen2{S} p
++16 AngleX{S} zero
++18 AngleY{S} zero
++1a AngleZ{S} w
++1c Points2D{S} zero | x,y of 100 points
++1ac Polygon{S} zero | the same, closed

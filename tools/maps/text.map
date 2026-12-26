@@ -1,0 +1,165 @@
+output text.s
+title The small text, while the rotozoomer is unpacked
+include hardware.i
+const EXTMEM_ZOOM $30000 | packed rotozoomer
+expr 30000 EXTMEM_ZOOM
+entry 70000
+lib vbl 7007e
+lib print 70660 NEXT=20_lines_further_down
+copgen 70224 70256
+# Eleven lines of text fade in, and a green curtain with a wavy edge is drawn over the
+# screen.  Meanwhile the next part is unpacked to $3c000: that is what this small part is for,
+# and why it lives at $70000.
+#
+# HOW: the curtain is one plane, but there is no drawing.  The picture is a big triangle, 352
+# lines with an edge that goes one pixel further to the left from line to line.  The
+# copper sets BPL2PTL anew in every display line, and the line of the triangle that it
+# selects is the horizontal position of the edge.  So a curtain with a wave of three sines
+# costs 279 additions per frame, and it runs in the vertical blank interrupt, behind the
+# depacker.
+70000 TextPart code
+70000.1 ; where to find everything
+7001c.1 ; text
+7001c.3 ; list with the curtain
+7001c.5 ; our own interrupt routine
+7003e ; curtain, unpack the next part
+7003e.2 ; the old one again
+70052 ExtMem zero
+70056 FrameRoutine zero
+7005a FramePtr zero
+7005e UnpackPtr zero
+70062 DiskPtr zero
+# Every frame: first the curtain, then the normal interrupt of the main program (music and
+# frame counter).  It is entered behind its MOVEM, as the registers are saved already.
+70066 TextInt code
+70066.2 ; move the curtain
+70066.3 ; + 4: skip the MOVEM
+# Print the text, and let it fade in.
+7008e ShowText code
+7008e.5 ; all the lines at once
+700a8 .wait code
+700b0 .fade code
+700b0.2 ; all the lines ready?
+# The curtain comes, and stays at the left while the next part is unpacked.
+700c0 ShowCurtain code
+700c2 .wait code
+700c2.3 ; come in
+700d4 .comes code
+700d4.6 ; rotozoomer: from the extra memory
+700f2.1 ; to its place
+7010c .unpacked code
+7010c.2 ; in time
+70116 .toolate code
+70116 ; black flash: too slow
+70126 .intime code
+70126.1 ; the text gets the colour of
+70126.2 ; the curtain
+70126.4 ; and close it
+7014a .goes code
+# One frame of the curtain.
+70156 MoveCurtain code
+70156.1 ; nothing to do yet
+70156.3 ; or not any more
+7017a.1 ; one pixel per frame
+7017a.2 ; until 40 pixels are covered
+701a0 .notin code
+701a0.4 ; closing: two pixels per frame
+701c4.1 ; closed
+701d6 .move code
+701d6.1 ; phases of the three waves
+701d6.5 ; + position
+701f4.1 ; last line of the triangle
+701f4.4 ; lines 28 to 255
+7020a ; lines 256 to 301, behind the WAIT
+7020a.3 ; and the last ones
+7021e .done code
+# The low words of the pointer for d7+1 lines, 8 bytes apart.
+70224 CurtainLines code
+70224.3 ; three sines
+70236.1 ; not beyond the left
+7023c .notleft code
+7023c.1 ; or the right side
+70242 .notright code
+70242 ; address of that line
+70242.3 ; next line, next phases
+70256 CurtainPos w | line of the triangle * 44
+70258 CurtainPhases zero
+7025e CurtainState zero | 0 none, 1 comes, 2 stays, 3 closes
+7025f CurtainFlag zero | 1 it is there, -1 closed
+70260 CurtainWave w 8 | 512 steps, multiples of 44
+70776 CharSet asm
+>\tdc.b\t" ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890.!?[]:,*'",$ff,0
+# Fade in all the lines, one after the other.  Every two frames each of them is one
+# step further; it begins at 16.
+707a6 FadeText code
+707a6.1 ; steps of the lines
+707a6.2 ; colours in the copper list
+707b8 .line code
+707b8.2 ; not started yet
+707b8.5 ; all of it done
+707c8 .set code
+707c8 ; 3 colours
+707dc .next code
+707dc.3 ; next step?
+707fc .step code
+707fc.2 ; the first line was the last one
+70810 .done code
+70816 LineSteps w 11
+7082c StepDelay w
+7082e TextReady zero
+70830 TextFade w 3 | 15 steps from the background to white
+# The list with the curtain, three planes.
+7088a CL_Curtain cop
+7091c CL_Behind1 cop
+70920 CL_Behind2 cop
+70924 CL_Behind3 cop
+# One line of the triangle for each display line.
+70934 CL_Lines1 asm
+>\tdc.w\t$134e
+>line\tset\t$1d
+>\trept\t227
+>\tdc.w\tline<<8|$0f,$fffe,BPL2PTL,$134e
+>line\tset\tline+1
+>\tendr
+>\tdc.w\t$ffe1,$fffe\t\t\t; line 256
+>\tdc.w\t$000f,$fffe,BPL2PTL
+71058 CL_Lines2 asm
+>\tdc.w\t$134e
+>line\tset\t1
+>\trept\t45
+>\tdc.w\tline<<8|$0f,$fffe,BPL2PTL,$134e
+>line\tset\tline+1
+>\tendr
+>\tdc.w\tINTREQ,$8010\t\t\t; frame interrupt
+>\tdc.w\t$2f0f,$fffe,BPL2PTL
+711cc CL_Lines3 asm
+>\tdc.w\t$134e
+>line\tset\t$30
+>\trept\t4
+>\tdc.w\tline<<8|$0f,$fffe,BPL2PTL,$134e
+>line\tset\tline+1
+>\tendr
+>\tdc.w\t$340f,$fffe,COLOR00,$0000
+>\tdc.w\t$ffff,$fffe
+# Text only, two planes and three colours for each line.
+711fa CL_Text cop
+7128c CL_LineColours cop
+7134a NoSprite zero
+# 352 lines of 44 bytes: line n has n pixels set at the right.
+7134e Triangle bin data/text_triangle.bin
+74fce - w
+74ffa CharGfx bin data/text_chars.bin | 46 characters, 16 lines, 2 planes
+75b7a TheText asm
+>\tdc.b\t$28,"THATS RIGHT, THE",$fe
+>\tdc.b\t$24,"JUICY [LEMON.] ARE",$fe
+>\tdc.b\t$14,"BACK AGAIN WITH A NEW",$fe
+>\tdc.b\t$15,"LITTLE DEMO FOR YOUR",$fe
+>\tdc.b\t$1c,"GROWING COLLECTION?",$fe
+>\tdc.b\t$19,"THIS SMALL BABY WAS",$fe
+>\tdc.b\t$29,"DELIVERED AT THE",$fe
+>\tdc.b\t$68,"***",$fe
+>\tdc.b\t$21,"[DESTINY COMMUNION] ",$fe
+>\tdc.b\t$10,"28TH.29TH AUGUST 1993",$fe
+>\tdc.b\t$14,"THE WORST PARTY EVER",$fe
+>\tdc.b\t$ff
+75c52 Screen zero fill l

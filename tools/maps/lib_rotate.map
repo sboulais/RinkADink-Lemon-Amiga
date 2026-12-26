@@ -1,0 +1,30 @@
+# Rotate the points around the Z axis and project them.  In the original version
+# all three angles were wanted: they are still counted and looked up, but only the
+# third one is used.
+#   Points: x,y,z    NumPoints    result: x,y in Points2D
++0 RotatePoints{S} code
++0 ; cosine = sine + 90 degrees
++0.6 ; angles = angles + steps
++0.10 ; modulo 512 steps
++36.2 ; look all of them up
++7c .point code
++7c.3 ; the only angle that matters
++7c.4 ; x' = x*cos - y*sin
++8e.0 ; y' = y*cos + x*sin
++8e.4 ; 2.14 -> integer
++9e.2 ; perspective: *512,
++9e.5 ; / (z + distance)
++9e.7 ; (never divide by zero)
++b4 .behind code
++b4 ; centre
+# Lookup results of the three angles: cosine and sine.
++c6 CosX{S} zero
++c8 SinX{S} zero
++ca CosY{S} zero
++cc SinY{S} zero
++ce CosZ{S} zero
++d0 SinZ{S} zero
+# A quarter of sine, and then 512 steps of cosine: with the overlap one table does
+# both.  1.15 format.
++d2 Sine{S} w 8
++1d2 Cosine{S} w 8

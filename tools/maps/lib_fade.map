@@ -1,0 +1,17 @@
+# Precalculate a colour fade.  The three guns are treated one after the other:
+# each has its own step in 8.8 fixed point, and is ORed into the table, which
+# therefore must be clear when this is called.
+#   a0  destination: d0 palettes of d1 colours
+#   a1  first palette      a2  last palette
+#   d0  number of steps    d1  number of colours
++0 MakeFade code
++4 ; d7 = size of one palette
++c .colour code
++c ; red ------------------------
++2e .red code
++42 ; back to the first palette
++48 ; green ----------------------
++6e .green code
++94 ; blue -----------------------
++b2 .blue code
++ca ; next colour

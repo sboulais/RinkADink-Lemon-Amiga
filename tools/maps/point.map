@@ -1,0 +1,156 @@
+output point.s
+title LEMON-POINT: the secret intro
+include hardware.i
+entry 10000 10076 128f4
+lib rotate 12a1a S=
+lib polyhead 12fec S= BPL=44
+rept 1302a 11
+13040 ; the first point again
+lib clip 1304e S=
+lib cliptail 131c0 S=
+lib line 13210 S=
+lib border 132c0 S=
+lib fill 13314 S=
+lib polyvar 1334e S=
+lib vbl 12910
+lib convert 12886
+# Keep a mouse button pressed while the demo is booting, and this is what you get.  It is
+# a complete little intro of its own: it was made to be started from the boot
+# block, and it uses nothing of the rest of the disk.
+10000 Point code
+10000.2 ; stack: grows down from the code
+10000.3 ; everything off
+10000.4 ; our interrupt
+10024.3 ; music on
+10024.4 ; character codes
+10024.5 ; never returns
+10046 KillSystem code
+10046.4 ; all the interrupt vectors
+1006a .loop code
+10076 NoInt code
+10078 StackSpace zero fill w
+12878 ConvertPointText code
+128a4 PointCharSet asm
+>\tdc.b\t" abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+>\tdc.b\t".,#[]!():;'^$",$9c,"/\-+=<>?*    "
+128f4 PointInt code
+128f4.2 ; play the music, once per frame
+# A line in the middle of the screen opens and becomes the window.
+12920 PointMain code
+12920.3 ; no sprites
+12938 .open code
+12938.1 ; one line up
+12938.2 ; and one down
+12954.3 ; brighter every third frame
+1296e ; 25 frames: the star fills the
+12970 .still code ; window
+12988 .away code
+12988.3 ; now it moves away
+129a0 .forever code
+129ac OpenColours w 7
+# One frame.
+129bc DrawPoint code
+129bc.1 ; swap the two screens
+129d8.2 ; scroller
+129e6 .wait code
+129e6.4 ; clear: 128 lines * 44 bytes
+12a02.1 ; rotate the 12 points
+12a02.2 ; outline
+12a02.3 ; fill
+1368a Points w 3 | x,y,z: 12 points
+136d2 PointPairs w 2 | lines as pairs of points: not used
+13702 LineTable w 8 | offsets of the lines
+# The diagonal stripes just move up, one line per frame, and start again after 31.
+13802 MoveStripes code
+13802.4 ; back to the last position
+13810 .set code
+13810.1 ; 44 bytes per line
+13810.2 ; first plane
+1382e.1 ; second plane
+1384a StripesPos zero
+# The scroller: one pixel per frame.  The buffer has 46 bytes per line, but 44 are shown:
+# the new letter is put into the word behind the right edge - which also is the first
+# word of the next line, and that one is hidden, too.
+1384c PointScroll code
+1384c.1 ; is the last letter complete?
+13858 .move code
+13858.2 ; from the next word, shifted by 15:
+13858.3 ; that is one pixel to the left
+13878.2 ; (12 lines * 2 planes) + 1
+13894 .new code
+1389a .get code
+1389a.1 ; end: start again
+138a8 .letter code
+138a8.1 ; its width
+138a8.3 ; and its picture
+138c4 .wait code
+138c4.2 ; OR it into the buffer
+138c4.4 ; 75 letters: 150 bytes per line
+138e4.4 ; 12 lines * 2 planes
+13908 PointWidths b 8
+13954 PointCount b
+13956 PointPtr p
+1395a PointBuffer zero
+1395c PointBuffer2 zero
+13988 PointBuffer3 zero | first word behind the right edge
+13e08 CL_Point cop
+13ef2 CL_StarHi cop
+13ef6 CL_StarLo cop
+13efa CL_Stripes1Hi cop
+13efe CL_Stripes1Lo cop
+13f02 CL_Stripes2Hi cop
+13f06 CL_Stripes2Lo cop
+# The 12 lines of the scroller.  As one word per line must be skipped (and both planes are
+# in one block), all the pointers are set again in every line.
+13f18 CL_PointText asm
+>line\tset\t0
+>\trept\t12
+>\tdc.w\t($d0+line)<<8|$0f,$fffe
+>\tdc.w\tBPL4PTH,(PointBuffer2+line*92)>>16,BPL4PTL,(PointBuffer2+line*92)&$ffff
+>\tdc.w\tBPL5PTH,(PointBuffer2+line*92+46)>>16,BPL5PTL,(PointBuffer2+line*92+46)&$ffff
+>line\tset\tline+1
+>\tendr
+14008 CL_PointTextOff cop
+1402c CL_PointBlack cop
+140a4 CL_PointOpen cop
+1410c CL_OpenTop cop
+14112 CL_OpenColour cop
+14114 CL_OpenBottom cop
+14124 PointText asm
+>\tdc.b\t"What the fuck is going on!!!   LEMON-POINT (.) is back on "
+>\tdc.b\t"the screen with a stupid intro that serves no purpose...   "
+>\tdc.b\t"The MAD music you can hear is by NUKE and the rest (not a "
+>\tdc.b\t"lot) is by PARADROID   ^^^   The music was a work related "
+>\tdc.b\t"joke, but as it was so crazy we used it hear... By the way, "
+>\tdc.b\t"this is Paradroid on the keys and I have just spoke to "
+>\tdc.b\t"Majic Mushroom on the phone, he told me that another group "
+>\tdc.b\t"has been formed using the letters from the word MELON... "
+>\tdc.b\t"Why bother, we in Lemon. first did it as a joke when we "
+>\tdc.b\t"were Anarchy members, it just turned out that when we left "
+>\tdc.b\t"we wanted to keep the name, why does this mean other people "
+>\tdc.b\t"should do the same thing, do they think they will get some "
+>\tdc.b\t"FAME because of the title of the group, I hope not!!!   "
+>\tdc.b\t"There is only one MELON and we are not trying to copy them, "
+>\tdc.b\t"we don't need to... We are our own group with our own "
+>\tdc.b\t"ideas, you may think this intro looks like the Melon style "
+>\tdc.b\t"but so what, so does nearly all stuff these days and the "
+>\tdc.b\t"main reason is that they are piss-easy to make in less than "
+>\tdc.b\t"an hour, just right for when you feel lazy...   This is "
+>\tdc.b\t"probably the last thing I will make that looks this way as "
+>\tdc.b\t"all it seems to do is cause trouble, and thats not what I "
+>\tdc.b\t"want to see in the scene...                    ^^^   "
+>\tdc.b\t"MEGA-GIGA-GREETINGS goto Chris + Ian, unlucky lads but it "
+>\tdc.b\t"seems you got greeted in a demo, at least it wasn't in the "
+>\tdc.b\t"main part   "
+>\tdc.b\t"^^^",$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
+>\tdc.b\t$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
+>\tdc.b\t$ff,$00
+146f0 NoSprite zero
+146f4 PointFont bin data/point_font.bin | 75 letters, 16 pixels, 12 lines, 2 planes
+15534 StripesGfx bin data/point_stripes.bin | 2 planes, 128 + 31 lines
+# The two screens.  I saved the intro from memory after a test, so they still are filled
+# by the star.
+18bdc PointScreenA fill w
+1a1dc PointScreenB fill w
+lib music 1b7dc
+1c392 MusicData bin data/music_point.bin | by Nuke

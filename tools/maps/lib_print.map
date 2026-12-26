@@ -1,0 +1,22 @@
+# Print all the lines.  The first byte of a line is its x position, $fe ends a line and $ff
+# the text.  The characters are ORed onto the screen, both planes in one go.
++0 PrintText code
++0.1 ; screen
++0.2 ; characters
++16.1 ; mask the second word
++16.2 ; 92 bytes per line of characters
++2c .line code
++2c.3 ; x position
++36 .char code
++36.2 ; look for the character
++3e .search code
++46 .found code
++46.2 ; its picture
++5a.1 ; shift: x & 15
++6c.2 ; 16 lines, 2 planes, 2 words
++6c.3 ; proportional
++6c.4 ; end of the line?
++82.2 ; {NEXT}
++8c .done code
++92 PrintShifts w 8 | BLTCON0: D = A or B
++b2 CharWidths w 8

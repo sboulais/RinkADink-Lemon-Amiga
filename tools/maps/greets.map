@@ -1,0 +1,144 @@
+output greets.s
+title The addresses, while the vectors are unpacked
+include hardware.i
+const EXTMEM_VECTORS $42000 | packed credits and vectors
+expr 42000 EXTMEM_VECTORS
+entry 60000
+expr 624d4 TextPage-46
+lib vbl 601a8
+lib fade 600cc
+lib print 61564 NEXT=20_lines_further_down
+# The addresses of the LEMON. members move in, and a hill of dots rises over the lower half
+# of the screen.  Behind it the next part is unpacked, and then the drive reads the
+# texture for the last part.
+#
+# HOW: the hill is one dot per column, set by the CPU, and the rest is done by the blitter:
+# each line = line EOR line above, down the whole screen, so that everything below
+# the dots is filled.  Three buffers: one is shown, one is drawn, one is cleared.
+60000 Greets code
+60000.1 ; where to find everything
+6001c.4 ; addresses
+6001c.5 ; fill two of the buffers
+60038 ; flash: white -> all the colours
+6004c .wait4 code
+60056 .toolate code
+60056 ; black flash: too slow
+60066 .intime code
+60066.3 ; our own interrupt routine
+60066.4 ; move in, load, unpack
+60066.5 ; white-out
+60086.1 ; the old interrupt again
+60096 ExtMem zero
+6009a FrameRoutine zero
+6009e FramePtr zero
+600a2 UnpackPtr zero
+600a6 DiskPtr zero
+600aa HillOn zero | the interrupt has to draw the hill
+# While the depacker and the disk loader are working the hill is drawn in the interrupt.
+600ac GreetsInt code
+600ac.2 ; or does the main program do it?
+600c4 .nohill code
+600c4 ; music and frame counter; + 4: skip
+600c4.1 ; the MOVEM there
+601b8 ShowGreets code
+601ba .rise code
+601ba.2 ; the hill gets higher
+601ba.4 ; start: 46 bytes to the right
+601d2 .slide code
+601d2.2 ; plane 1
+601d2.6 ; plane 3
+601ec.5 ; 16 pixels per frame
+60212 .rise2 code
+60212.3 ; as high as it shall be
+60232 ; from now on in the interrupt
+60232.3 ; vectors: from the extra memory
+60250 ; to their place
+60250.4 ; the texture for the last part:
+60250.5 ; sector 694,
+60250.6 ; 64 sectors
+6026c ; to the start of the extra memory
+6026c.6 ; disk error: into the exception
+60286 .loaded code
+6028c .wait code
+6028c.2 ; 700 frames since then
+60296 .toolate code
+60296 ; black flash: too slow
+602a6 .intime code
+# Everything becomes white, and finally the background of the next part.
+602ae LeaveGreets code
+602b4 .step code
+602c0 .colour code
+602c0.3 ; the background is on its own
+602c0.4 ; BPLCON1: the text moves on slowly
+602de Colours1 w 11
+602f4 Colours2 w 11
+6030a GreetsFade zero | 14 steps of 11 colours
+# One frame of the hill.
+6043e DrawHill code
+6043e.1 ; rotate the three buffers
+60458.1 ; show the one that is ready
+60458.4 ; clear the oldest one
+6047a.1 ; 128 lines * 22 words
+6047a.2 ; meanwhile draw into the other one
+6047a.3 ; centre: line 64
+60492.1 ; three waves of 512 steps
+60492.3 ; each with a speed of its own
+604c8.1 ; height
+604d2 .byte code
+604d4 .dot code
+604d4.2 ; the third one runs backwards
+604d4.3 ; * height
+604d4.5 ; * 44 bytes
+604d4.6 ; one dot
+604f0 .wait code
+604f0.5 ; (this address does nothing at all)
+60510.2 ; D = A eor B
+60532 ; B = D = buffer
+60532.2 ; A = one line above
+60532.4 ; from the top to the bottom
+60550 Hill1 p
+60554 Hill2 p
+60558 Hill3 p
+6055c HillHeight zero
+6055e HillPhases w 3
+60564 HillSine w 8
+60d64 HillSine2 w 8 | twice the frequency
+6167a CharSet asm
+>\tdc.b\t" ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890.!?[]:,*'",$ff,0
+616aa CL_Greets cop
+61714 CL_GreetsColours cop
+6173c CL_Text1Hi cop
+61740 CL_Text1Lo cop
+61744 CL_Text2Hi cop
+61748 CL_Text2Lo cop
+6174c CL_TextScroll cop
+61754 CL_GreetsBack cop
+61758 CL_HillHi cop
+6175c CL_HillLo cop
+61786 NoSprite zero
+# The tiny LEMON. logo of the zoom part is still there: two sprites.
+6178a SpriteLogo1 w 2
+617b6 SpriteLogo2 w 2
+617e2 CharGfx bin data/greets_chars.bin | 46 characters, 16 lines, 2 planes
+62362 TheText asm
+>\tdc.b\t$1a,"TO CONTACT [LEMON.] WRITE TO...",$fe
+>\tdc.b\t$14," ",$fe
+>\tdc.b\t$1b,"MAJIC MUSHROOM           PRIDE",$fe
+>\tdc.b\t$14,"21 STANLEY ROAD       P.O.BOX 77",$fe
+>\tdc.b\t$30,"MORECAMBE          5800 NYBORG",$fe
+>\tdc.b\t$2e,"LANCASHIRE             DENMARK",$fe
+>\tdc.b\t$37,"LA3 1UP                     ",$fe
+>\tdc.b\t$36,"ENGLAND          KR'33",$fe
+>\tdc.b\t$14,"                 VOORSTE GEWIND 20",$fe
+>\tdc.b\t$14,"       MOXY       4161 AC HEUKELUM",$fe
+>\tdc.b\t$14,"    PO BOX 31                HOLLAND",$fe
+>\tdc.b\t$14,"5022 BERGEN HAUKELAND S.",$fe
+>\tdc.b\t$14,"      NORWAY",$fe
+>\tdc.b\t$ff,0
+624d6 PageStart zero fill w | the page is entered from here,
+62502 TextPage zero fill w | 704 pixels wide, 2 planes
+62d16 TextStart zero fill w
+# Three buffers for the hill, 128 lines, each with an empty line in front.
+6e556 HillScreenA zero fill w
+6fb82 HillScreenB zero fill w
+711ae HillScreenC zero fill w

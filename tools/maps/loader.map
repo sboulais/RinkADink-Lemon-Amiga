@@ -1,0 +1,157 @@
+# The boot block reads this file to $68000 and jumps to it with the address of
+# the extra memory in d0 (0: none was found).
+#
+# It checks the machine, shows the title picture, and loads the whole demo behind
+# that picture.  A mouse button held down at boot time starts another intro...
+output loader.s
+title Disk loader, machine checks and picture display
+include hardware.i
+entry 68000 6909e
+table screen _ABCDEFGHIJKLMNOPQRSTUVWXYZ~~~~~~~~~~~~!
+const EXTMEM_LOGOS $00000 | vector animation of the logo part
+const EXTMEM_PLASMA $2b000 | packed plasma part
+const EXTMEM_ZOOM $30000 | packed rotozoomer
+const EXTMEM_TEXT $3a000 | packed text part
+const EXTMEM_GREETS $40000 | packed greetings
+const EXTMEM_VECTOR $42000 | packed credits and vectors
+const EXTMEM_END $50000 | packed end part
+const EXTMEM_ANIMS $58000 | three vector animations, not packed
+word 68ecc EXTMEM_PLASMA
+word 68ef6 EXTMEM_TEXT
+word 68f20 EXTMEM_ZOOM
+word 68f4a EXTMEM_GREETS
+word 68f74 EXTMEM_VECTOR
+word 68f9e EXTMEM_END
+word 68fc8 EXTMEM_ANIMS
+word 68e4c EXTMEM_LOGOS
+equ TITLEPART 30000 68db6 68dee | title picture part
+equ LOGOPART 3c000 68e8a 68ebc | logo part
+equ MAINPROG 800 | main program and music
+equ SECRETPART 10000 | the hidden intro
+# =
+68000 Loader code
+68000 ; extra memory, from the boot block
+68000.4 ; everything off
+6803a .vector code
+6803a ; level 1-7 interrupts: do nothing
+6804e NoInterrupt code
+lib fade 68050
+lib vbl 6812c
+lib pdr 6813c
+lib disk 6834c who=part_of_the_loader skip=+22c
+# Send every exception and trap vector to the exception screen.
+68ace SetVectors code
+68ade .loop code
+# =
+# Error screens.  Each has its own background colour: $804 unpack error,
+# $084 read error, $048 exception.  A tiny pattern is shown and the machine
+# hangs, with everything switched off.
+68aee UnpackError code
+68af8 ReadError code
+68b02 Exception code
+68b0a ErrorScreen code
+68b26 ; silence
+68b36 ; no sprites
+68b68 .hang code
+68b6e CL_Error cop
+68be4 ErrorColour cop
+68bf6 ErrorPic w 4 | 16 pixels wide, 2 bitplanes interleaved by longs
+# =
+# The machine is quiet, start the show.
+68c46 Start code
+68c46 ; black screen
+68c5e ; any mouse button held down?
+68c66 ; yes: the hidden intro!
+68c86 ; extra memory?
+68c8c ; none: complain
+# How many lines does the beam move during 110 NOPs?  One on a plain 68000; it
+# still is on the same one if the CPU is faster.
+68c94 .line128 code
+68d92 ; not even one line: accelerated
+68d96 # And the lowest bits of $dff07c tell Denise and Lisa apart: the old Denise has
+68d96 # no such register and gives back the noise on the data bus.  Bit 2 has to be set
+68d96 # at least once in 256 reads.
+68d9c .aga code
+68da6 .noaga code
+68dae ; always clear: AGA
+68db2 ; blank line
+68db6 # the title part: sectors 1170-1249
+68de2.1 ; unpack error
+68de2.2 ; returns picture (d0), palette (d1)
+68df8 .colour code
+68df8 ; palette into the copper list
+68df8.3 # keep a copy of the picture in our own memory, all the rest gets loaded over
+68e0c .copy code
+68e0e ; 5 planes of 256 lines
+68e0e.1 ; high byte of BPLCON0: 5 planes on
+68e2a # prepare the fade from the picture to black for later
+68e3c # animation for the logo part, sectors 52-143, unpacked straight away
+68e84.2 # logo part, sectors 144-195
+68ebc # plasma, sectors 196-227
+68ee6 # text part, sectors 228-237
+68f10 # rotozoomer, sectors 238-303
+68f3a # greetings, sectors 304-313
+68f64 # credits and vectors, sectors 314-343
+68f8e # end part, sectors 656-693
+68fb8 # 158720 bytes of vector animations, sectors 344-655
+68fe2 # main program and music, sectors 1250-1549
+69014 # fade the picture out and start the demo
+69018 .step code
+6901a .wait code
+6901a ; two frames per step
+6902a .colour2 code
+69032 ; end mark of the table: "ffff"
+6902a.5 ; extra memory
+6902a.6 ; the demo starts here
+# =
+# LEMON-POINT: the hidden intro on sectors 1550-1749, for those who hold down a
+# mouse button while the disk boots.
+69040 HiddenIntro code
+# Fade the text in: the table is read backwards.
+69078 FadeTextIn code
+6907c .step code
+# Fade the text out: same table, forwards.  Not used: the machine hangs
+# with the text on the screen anyway.
+6909e FadeTextOut code
+690a2 .step code
+690c2 - w | stops FadeTextIn
+690c4 TextColours w 3 | colours 1, 2, 3 of each step
+6911e TextColoursEnd w
+69120 NoExtraMem code
+69132 .hang code
+69134 TooFast code
+69146 .hang code
+# Print one line of 40 characters in the 8*14 character set, on one plane.
+69148 PrintLine code
+6915e .char code
+691c2 ; $fe: the text has an odd length,
+691c4 ; centre it with the scroll register
+691cc .exit code
+691d2 TextPtr p
+691d6 CL_Black cop
+692b6 CL_Picture cop
+692d0 PicControl cop
+69328 PicColours cop
+693d2 CL_Text cop
+693f0 TextScroll cop
+
+6944c TextColour1 cop
+69450 TextColour2 cop
+69454 TextColour3 cop
+6946a T_Blank chr screen
+69493 T_TooFast chr screen
+694bc T_NoExtra chr screen
+
+694e6 ExtMem zero | address of the extra memory
+694ea NoSprite zero
+694ee Font bin data/loader_font.bin | 58 characters side by side, 14 lines
+6981a MFMBuffer zero | track buffer, and the stack behind it
+# What the last test run left on the stack, as I saved this file from memory after
+# starting the demo: there is an exception frame with SR = $2700 and PC = $00000826,
+# which is in the initialisation of the main program, and the address of my extra
+# memory, $c00000 ("slow" memory).
+6d708 - w 8
+6d71a BlackPalette zero | also the top of the stack
+6d75a PictureFade zero | 16 palettes, calculated
+6db5a PictureFadeEnd w
+6db5c Picture zero | 5 planes of 320*256, and the text screen

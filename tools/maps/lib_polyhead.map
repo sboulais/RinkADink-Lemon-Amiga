@@ -1,0 +1,7 @@
+# Draw the outline of a polygon into the hidden screen, for the blitter to fill.
++0 DrawPolygon{S} code
++0.2 ; no fill mode
++0.3 ; {BPL} bytes per line
++0.5 ; textured lines: solid
++22.2 ; (left over: not used)
++22.5 ; first point = last point: close it

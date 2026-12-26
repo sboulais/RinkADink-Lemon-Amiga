@@ -1,0 +1,100 @@
+# =
+# PDR depacker.  This is Rob Northen's ProPack, method 1 (Huffman coded LZ77),
+# with the "RNC" signature patched to "PDR"$01, so that the usual rippers of 1993
+# did not recognise the files.
+#   a0  packed file        a1  destination, may be the same address
+# d0 returns the unpacked size, or 0 when the file is not packed.
+# When source and destination overlap the packed data is first moved to the end
+# of the destination, and the few bytes that stick out are saved on the stack.
++0 Unpack code
++6 ; room for three Huffman tables
++12 ; "PDR",1
++20 ; return the unpacked size in d0
++24 ; a3 = packed data, skip the CRCs
++28 ; a5 = destination
++2a ; a6 = end of the destination
++2e ; packed size
++32 ; a4 = end of the packed data
++36 ; no saved bytes so far
++38 ; destination above the source:
++3a ; no need to move it
++3e ; safety margin given by the packer
++48 ; the data may stay where it is
++4a # move the packed data out of the way
++58 .even code
++62 .even2 code
++64 .save code
++64 ; save the bytes that will be
++6a ; overwritten behind the destination
++70 .saved code
++74 .move code
++74 ; copy downwards, 32 bytes a time
++84 ; a3 follows the data
++88 .start code
++8a ; the bit buffer is little endian
++92 ; skip two flag bits (lock, key)
++9a .block code
++9a ; table 1: length of the literals
++a0 ; table 2: distance of the match
++a8 ; table 3: length of the match
++b0 ; number of pairs in the block
++be .match code
++c4 ; distance
++c8 ; a1 = where to copy from
++d0 ; length
++d4 .copy code
++da .literals code
++e2 .literal code
++e2 ; copy the plain bytes
++e8 # refill the bit buffer: 16 fresh bits behind the ones that are left
++e8 ; (key of the encrypted ProPack files)
++fe .next code
++102 ; everything done?
++106 ; put back the saved bytes
++10a .restore code
++112 .done code
++114 .notpacked code
++118 .exit code
+# Read one Huffman code.  a0 = table of 16 (mask, code) pairs followed by the
+# length of each code and its number of extra bits.  Result in d0.
++122 GetCode code
++128 ; try the next code
++12a ; length of the code
++134 .enough code
++136 ; number of value bits
++13a ; 0 and 1 are the value itself
++146 ; mask of the extra bits
++152 .enough2 code
++154 ; the top bit is implied
++156 .done code
+# Get d1 bits (mask in d0) out of the bit buffer d6; d7 = number of bits left.
++158 GetBits code
++160 .enough code
+# Fetch 16 more bits from (a3)+ into the bit buffer.
++164 RefillBits code
+# Read a long word, a0 may be odd.
++17c GetLong code
++17e .byte code
+# Build a decoding table at a0: the file only holds the length of each code, the
+# (canonical) codes themselves are worked out here.
++188 MakeTable code
++18a ; number of codes, 0-31
++196 ; room for the 16 lengths
++19c .length code
++19e ; 4 bits per length
++1a8 ; d0 = $80000000 >> length
++1ae ; d2 = current code
++1b4 .pass code
++1ba .search code
++1ba ; a code of this length?
++1c4 ; mask
++1ce .reverse code
++1ce ; reverse the bits of the code
++1dc ; code
++1de ; length
++1e6 ; number of extra bits
++1f0 ; mask of the extra bits
++1f6 ; next code
++1f8 .other code
++1fe ; next length
++20e .empty code

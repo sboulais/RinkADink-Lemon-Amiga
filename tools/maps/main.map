@@ -1,0 +1,94 @@
+# The program that stays in memory during the whole demo: it unpacks and calls the
+# parts, one after the other, and plays the music from the interrupt.
+#
+# Memory map while it runs:
+#   $00800-$3ae1b  this program and the music
+#   $3c000-        the current part ($60000 and $70000 are used by the small ones)
+#   $5d000-        tables and logo of the first part
+#   ExtMem         the packed parts, loaded while the title picture was shown
+output main.s
+title Main program, parts loader and music
+include hardware.i
+entry 800
+const EXTMEM_PLASMA $2b000 | packed plasma part
+const EXTMEM_TEXT $3a000 | packed text part
+const EXTMEM_GREETS $40000 | packed greetings
+const EXTMEM_END $50000 | packed end part
+equ LOGODATA 5d000 | data of the logo part
+equ PARTLOW 3c000 | the big parts run here
+equ PARTGREETS 60000 | the greetings here
+equ PARTTEXT 70000 | and the text part here
+word 8a2 EXTMEM_PLASMA
+word 8be EXTMEM_TEXT
+word 8e4 EXTMEM_GREETS
+word 922 EXTMEM_END
+noref 8a0 8bc 8e2 920
+
+800 Main code
+800 ; extra memory, from the loader
+800.1 ; the usual cleaning
+83e ; music on
+844.4 # the logo part needs 48 KB of tables and pictures: sectors 1000-1086
+87e # first part: already unpacked by the loader
+888 # black screen, no frame interrupt list any more
+8a0 # plasma
+8bc # text; it unpacks the rotozoomer behind the scenes, which is called next
+8e2 # greetings; they do the same with the credits and vectors
+908 # at the end nothing is needed from the disk any more
+93c .forever code | the last part never returns
+# Run the part at a0.  Each one gets the addresses of what it may need:
+#   d0  extra memory        d1  interrupt routine    d2  frame counter
+#   d3  depacker            d4  disk loader
+93e RunPart code
+# Load d2 sectors from sector d1 to a0.
+95c LoadSectors code
+# The same into the extra memory.  Not used.
+970 LoadExtra code
+# Unpack from the extra memory (a0) to a1, but let at least d1 frames pass, so that
+# the timing does not depend on the memory and on the luck of the drive.  When the
+# unpacking took too long the screen turns black and the machine waits for a mouse
+# button: I found the right values that way, and every part has a copy of it.
+988 UnpackExtra code
+9a2 .wait code
+9ac .toolate code
+9bc .done code
+# The same with both addresses in the extra memory.  Not used.
+9be UnpackExtra2 code
+9c4 .start code
+9dc .wait code
+9e6 .toolate code
+9f6 .done code
+# And without any extra memory.  d1 < 0: do not wait.
+9f8 UnpackHere code
+a0e .wait code
+a18 .toolate code
+a28 .done code
+# Send every exception and trap vector to the exception screen.
+a2a SetVectors code
+a3a .loop code
+# Error screens: $804 unpack error, $084 read error, $048 exception.
+a4a UnpackError code
+a54 ReadError code
+a5e Exception code
+a66 ErrorScreen code
+a82 ; silence
+a92 ; no sprites
+ac4 .hang code
+aca CL_Error cop
+b40 ErrorColour cop
+b52 ErrorPic w 4
+lib pdr ba2
+lib disk db2 who=below_the_music
+lib vbl 1534
+# Copper interrupt: one per frame, from line 46.
+1544 FrameInt code
+1566 CL_Logos cop | no bitplanes: these colours are never seen
+165a CL_Black cop
+16c8 BlackLine cop | $253: colour 0 at line 37, see above
+16e2 NoSprite zero
+16e6 ExtMem l | $c00000: my own machine, the loader sets it
+16ea FrameCount zero
+16ee - zero
+22ee MFMBuffer zero | track buffer, the stack is right below
+lib music 55ee
+61a4 MusicData bin data/music_main.bin | by Nuke

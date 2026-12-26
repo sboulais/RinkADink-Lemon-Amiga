@@ -1,0 +1,250 @@
+noref +322 +5e8
+const dl_drive -$24 | drive number
+const dl_sector -$22 | first sector
+const dl_count -$20 | sectors still to be transferred
+const dl_mode -$1e | bit 15: motor off, low byte: 0/1/2
+const dl_data -$1c | address of the data
+const dl_mfm -$18 | MFM buffer
+const dl_step -$14 | 2: one side out of two
+const dl_track -$12 | track*2+side
+const dl_first -$10 | first sector in this track
+const dl_todo -$e | number of sectors in this track
+const dl_before -$c | sectors before the gap
+const dl_after -$a | sectors after the gap
+const dl_index -8 | sector being decoded
+const dl_found -6 | sectors transferred so far
+const dl_done -4 | one bit per sector
+const dl_intreq -2 | fake INTREQR for the second read
+const mfm_head 8 | sector header: format, track, sector, gap
+const mfm_hsum $30 | checksum of the header
+const mfm_dsum $38 | checksum of the data
+const mfm_data $40 | 512 data bytes: odd bits, then even bits
+const MFMSIZE $440 | size of an encoded sector
+fields +0 +22c a6 -24=dl_drive -22=dl_sector -20=dl_count -1e=dl_mode -1d=dl_mode+1 -1c=dl_data -18=dl_mfm -14=dl_step -12=dl_track -10=dl_first -e=dl_todo -c=dl_before -a=dl_after -8=dl_index -7=dl_index+1 -6=dl_found -4=dl_done -2=dl_intreq
+fields +22c +782 a6 -24=dl_drive -22=dl_sector -20=dl_count -1e=dl_mode -1d=dl_mode+1 -1c=dl_data -18=dl_mfm -14=dl_step -12=dl_track -10=dl_first -e=dl_todo -c=dl_before -a=dl_after -8=dl_index -7=dl_index+1 -6=dl_found -4=dl_done -2=dl_intreq
+fields +2b8 +4a8 a5 8=mfm_head 30=mfm_hsum 38=mfm_dsum 40=mfm_data 440=MFMSIZE
+fields +202 +272 a0 20=DSKPT 24=DSKLEN 96=DMACON 9c=INTREQ 9e=ADKCON
+fields +5a4 +61a a1 1f=INTREQR+1 20=DSKPT 24=DSKLEN 7e=DSKSYNC 96=DMACON 9c=INTREQ 9e=ADKCON
+# =
+# Hardware trackloader, straight from the "professional" protection kits of the
+# time (interface and error codes are those of Rob Northen's one).  Reads
+# AmigaDOS sectors, without the OS and without any interrupt.
+#   d0  drive (bits 0-1), bit 2: 40 track disk in an 80 track format
+#   d1  first sector (0-1759)       d2  number of sectors
+#   d3  low byte: 0 read, 1 write, 2 format;  bit 15: stop the motor when done
+#   a0  data                        a1  MFM buffer ({who})
+# d0 returns 0 or an error:
+#   24 no header found      25 data checksum      26 missing sectors
+#   27 bad header           28 write protected    29 no disk in the drive
+#   30 no drive, or beyond the end of the disk
+# The demo only reads; the write and format code came along for free.
++0 DiskLoad code
++3c ; nothing to do
++44 ; is it behind the last sector?
++44.1 ; 1760 sectors on a disk
++52 ; sector / 11
++60 .dside code
++64 ; the remainder: first sector
++6a ; motor on
++6e ; writing?
++74 ; prepare the gap
++78 .track code
++7c ; how many sectors of this track?
++8a .last code
++8e ; read it
++90 ; error
++90.1 ; writing?
++98 ; write it back
++9e .next code
++a6 ; no more sectors
++b2 ; * 512
++b8 ; next tracks start at sector 0
++c6 .exit code
++c8 ; stop the motor
++d0 ; d1 returns the bad sector
++e0 .calc code
++f0 .bad code
+# Read one track and decode the wanted sectors, three tries.  The track is read
+# in two parts, around the gap, and decoded while the DMA is still running.
++fa ReadTrack code
++fc .again code
++10c ; move the head
++114.1 ; disk in the drive?
++124 ; format: do not read
++142.1 ; find out where the gap is
++14c ; sectors before the gap
++15a ; read those first
++164 ; decode as the data comes in
++170 ; writing: the whole track is needed
++17a ; got them all?
++17c .second code
++19c ; repair the first clock bit
++1a0 .rest code
++1a0 ; sectors behind the gap
++1ae ; read them
++1b2 ; never "finished" in there
++1be .check code
++1c8 ; some sectors are missing
++1ca .error code
++1ce ; shake the head: track 2, track 0
++1ca.5 ; disk removed: give up
++1e2 .retry code
++1e6 .out code
+# Write the track that ReadTrack left (modified) in the MFM buffer.  Never used
+# in this demo.
++1ea WriteTrack code
++1f8 ; format: make a new track
++202 .again code
++206 ; head settle
++202.4 ; write protected?
++21e.4 ; precompensation for the inner tracks
++21e.6 ; 140 ns
++244 .start code
++250 ; 6497 words, write
++244.4 ; wait until it is done
++266 .exit code
+# Build the 11 sector headers of an empty track d0 at a0.  Never used either.
++272 FormatTrack code
++278 ; $ff, track, sector, sectors to gap
++282 .sector code
++284 ; two sync words
++282.8 ; checksum of the header
++282.13 ; next sector
+# Read headers until a good one tells how far the gap is.
++2b8 FindGap code
++2ba .try code
++2c2 ; 128 bytes are enough
++2d0 ; checksum OK
++2d8 .header code
++2de ; right track?
++2d8.9 ; sectors before the gap
++2d8.10 ; and behind it
++302 .out code
++304 NoHeader code
++308 BadHeader code
++30c BadData code
+# Decode the sectors while they arrive.  a4 points to INTREQR, or to a dummy for
+# the second part, so that "DMA finished" is only seen when it is relevant.
++310 DecodeSectors code
++328 ; timeout
++32c .arrive code
++32c ; disk DMA finished?
++33a ; timeout
++33e ; the start of the next sector is
++342 ; there: this one is complete
++350 ; checks the track number
++356 ; d3 = sector number
++36c ; new distance to the gap
++378.2 ; before the first one we want
++38e ; behind the last one
++39c ; already done?
++392.5 ; reading or writing?
++3ae # write: encode the new data into the track buffer
++3dc .read code
++3dc.2 ; compute the checksum
++3f4 ; bad data
++40c ; decode
++41a ; all of them?
++41c .skip code
++42a .finished code
++42e .timeout code
+# d1 = offset of sector d3 in the data.
++432 SectorOffset code
+# Mark sector d3 as transferred.
++442 SectorDone code
+# Clear the first long word of each sector, to see when the data arrives.
++452 ClearMarks code
++458 .loop code
+# Decode a sector header: d1 track, d2 sector, d3 sectors to the gap.
++464 GetHeader code
++464.10 ; the format byte must be $ff
+# Decode a long word at (a0)+.
++484 GetMFM code
+# Compare the checksum of the header.
++49a CheckHeader code
++4a8 HeaderSum code
+# Checksum of d1 bytes at a0, in d0.
++4ae MFMSum code
++4b6 .loop code
+# Fill the gap with $aa.
++4c8 MakeGap code
++4c8.12 ; format: the whole track
++4f0 .fill code
+# Decode 512 bytes from a0 to a1.
++4fa DecodeData code
++50a .loop code
+# Encode d0 bytes from a0 to a1 (the registers are swapped).
++522 EncodeData code
++530 .loop code
++530 ; odd bits
++538 ; even bits
++540.1 ; repair the clock bits at the seams
+# Encode the long word d0 at a0.
++550 PutMFM code
+# Correct the clock bit of the first bit at a0.
++55a FixClock code
++570 .clear code
++574 .store code
++576 .ok code
+# Encode the even bits of d0: a clock bit is set between two zeros.
++578 EncodeBits code
++5a0 .store code
+# Start to read d0 bytes at a0, synchronised on $4489.
++5a4 StartRead code
++5a4.5 ; the usual sync word
++5dc ; written twice: DMA starts
+# Wait for the end of the disk DMA, with a timeout.
++5e2 WaitDisk code
++5f2 .wait code
++604 .done code
++606 StopDisk code
++606.1 ; DMA off
+# Motor off.
++61a MotorOff code
++626 ; keep it running
++62a SelectDrive code
++62a ; deselect, with the new motor bit
++62a.4 ; select: the drive latches it
++646 NoMotorOff code
+# Motor on, then give it 200 ms.
++648 MotorOn code
+# Move the head to track d2 (side in bit 0).
++660 Seek code
++674 ; current track of that drive
++678 ; not known yet: look for track 0
++67e .known code
++67e.2 ; d1 = direction
++67e.4 ; already there
++68e .step code
++696 .side code
++696.3 ; remember the new position
++6a8 .exit code
+# Step outwards until the drive signals track 0.
++6ae FindTrack0 code
++6b4 .loop code
++6c8 ; no drive
++6cc .found code
++6dc .exit code
+# One step, d1 < 0: outwards.
++6e2 StepHead code
++6ee .dir code
++6ee.5 ; 3 ms
+# Select the drive and the side.
++706 SelectSide code
+# d0 = value for CIA B port B: drive, motor, side.
++710 DriveBits code
++710.9 ; side
++734 ; the other side
++738 .side0 code
+# Wait d0 milliseconds, with timer A of CIA B.
++740 Delay code
++742 .wait code
+# Zero flag: d0 milliseconds are over.
++752 Timeout code
+# Start a one shot timer of 1 ms (716 ticks).
++760 StartTimer code
++760 ; one shot
++768 ; $2cc = 716
++770 ; starts it
++778 TimerRuns code
++77a DriveTrack w | current track of the four drives, -1: unknown

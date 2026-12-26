@@ -1,0 +1,12 @@
++0 .draw code
++8 .skipped code
++8 ; second point -> first point
++8.4 ; crossings at the right edge?
++1c .border code
++1c ; clip them, too
++24 .ok1 code
++2a .ok2 code
++32 .ok3 code
++38 .ok4 code
++40 .noborder code
++46 ClipFlags{S} zero | crossings.w, first point.4b, second point.4b

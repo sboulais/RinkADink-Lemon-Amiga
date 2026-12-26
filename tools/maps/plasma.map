@@ -1,0 +1,255 @@
+output plasma.s
+title Plasma in 4096 colours
+include hardware.i
+entry 3c000
+equ SCREENB 63d62 | second screen, behind this part
+lib vbl 3c062
+lib rotate 3d41a S=
+lib polyhead 3d9ec S= BPL=44
+3da26.5 ; the first point again
+lib clip 3da3e S=
+lib cliptailx 3dbb0 S= FIRST=for_the_filled_plane SECOND=and_the_white_edge
+lib line 3dc04 S=
+lib border 3dcb4 S=
+lib outline 3dd08 NAME=DrawEdge TITLE=A_complete_line_into_the_second_plane:_the_white_edge_of_the_square.
+lib fill 3ddbc S=
+lib polyvar 3ddf6 S=
+# A black square turns up, and it is the window for a plasma with a different COLOR00
+# every 8 pixels.  The LEMON. logo stands beside it, in eight sprites.  At the end the square
+# flies away, and the logo falls out of the screen.
+#
+# HOW: a "bitplane" is not needed at all.  The copper list has 31 MOVEs to COLOR00 for
+# every display line, so the plasma is written right into the copper list.  60 rows of
+# 4 lines and 31 columns are 1860 different colours, and each one has to be stored four
+# times: in the same column of four lines.  That is done by the blitter with a
+# constant in BLTADAT and only channel D switched on.  A blit of 1 word * 4 lines
+# leaves BLTDPT right at the next row, so that all the CPU has to do for a block is
+#
+#       move.w  -(a0),d2            first wave
+#       add.w   (a6)+,d2            + second wave
+#       move.w  0(a3,d2.w),(a4)     colour -> BLTADAT
+#       move.w  d5,(a5)             BLTSIZE: go
+#
+# 60 times in a row, without a loop and without waiting for the blitter: it is always ready
+# before the next one starts.
+3c000 Plasma code
+3c000.1 ; where to find everything
+3c01c.3 ; list for the square
+3c01c.5 ; square comes
+3c03c ; plasma
+3c03c.1 ; square leaves
+3c04a ExtMem zero
+3c04e FrameRoutine zero
+3c052 FramePtr zero | pointer to the frame counter
+3c056 UnpackPtr zero
+3c05a DiskPtr zero
+3c05e Unused zero | d5 is not even set by the main program
+# The square comes from the front, turning around.
+3c072 SquareComes code
+3c072.3 ; 95 frames
+3c084 .frame code
+3c084.2 ; further away
+# The square flies up and away with a turn, and the logo falls down.
+3c096 SquareLeaves code
+3c096 ; exactly the size of the window
+3c096.2 ; and upright
+3c096.4 ; both screens
+3c0ba.2 ; sprite colours are the same
+3c0d0 .colour code
+3c0d0.4 ; so is the position of the logo
+3c0e8 ; now it is the square again
+3c0e8.3 ; turn slowly at first
+3c12c ; 88 frames
+3c134 .frame code
+3c134.4 ; speed upwards, 16.16
+3c156.1 ; the logo waits for 16 frames
+3c156.4 ; gravity
+3c17a.1 ; until it is below the screen
+# Make the two control words of a sprite, 216 lines high.
+3c192 .control code
+3c192.2 ; VSTOP
+3c192.4 ; bit 8 of VSTART
+3c1aa .low1 code
+3c1aa ; bit 8 of VSTOP
+3c1b4 .low2 code
+3c1b4.2 ; VSTART to the top byte,
+3c1b4.3 ; VSTOP to the third
+3c1ce .wait code
+3c1ce.4 ; attached sprite
+3c1e8 .pair code
+3c1e8.1 ; next sprite
+3c1e8.4 ; 16 pixels to the right
+3c20a SquareSpeed zero | 16.16
+3c20e LogoDelay w
+3c210 LogoSpeed l | 16.16, starts with a little hop up
+3c214 LogoY w
+3c216 LogoControl l
+3c21a LogoPos zero | HSTART and the attach bit of the sprites
+3c21b LogoX zero
+# The plasma.  First in shades of grey, then coloured.
+3c21e ShowPlasma code
+3c21e.5 ; sprite colours: from black
+3c242 .start code
+3c24e .step code
+3c24e ; two frames per step
+3c250 .frame code
+3c250.1 ; the logo moves to the right
+3c272.3 ; next picture
+3c272.5 ; COLOR17-31
+3c294 .colour code
+3c294.3 ; last palette?
+3c294.5 ; the logo moves on
+3c2a4 .move code
+3c2c6.5 ; 350 frames in grey
+3c2e4 .grey code
+3c2f0 .colours code
+3c2f0 ; 4 frames per step
+3c2f2 .hold code
+3c2f2.3 ; to a table with more colour
+3c2f2.4 ; the last one?
+3c314 ; 480 frames
+3c318 .stay code
+3c318.3 ; flash and a new background
+3c32a .flash code
+3c32a.2 ; the last MOVE of all the lines:
+3c32a.3 ; colour of the right border
+3c338 .wait code
+3c338.2 ; a column of one word, filled
+3c338.4 ; with a constant
+3c358.1 ; 240 lines
+3c358.2 ; and the other places
+3c390 .end code
+3c390.2 ; frames so far
+# Background: petrol -> white -> brown.  -1 = end.
+3c588 FlashColours w 8
+3c3a6 SpriteColours w 8
+3c3c4 SpriteFade zero 15 | 15 palettes of 15 colours
+3c586 - w | -1 = end
+# One frame of the plasma.
+3c5ba DrawPlasma code
+3c5ba.1 ; after 2304 frames only the
+3c5ba.2 ; counter goes on
+3c5ba.3 ; swap the two copper lists
+3c5d8.1 ; COP2LC in the list
+3c5ec .wait code
+3c5ec.2 ; only D: constant from BLTADAT
+3c5ec.4 ; next line: 136 bytes further
+3c60a ; a4 = BLTADAT
+3c60a.1 ; a5 = BLTSIZE
+3c60a.3 ; a0 and a1 = waves
+3c60a.4 ; a2 = hidden copper list
+3c622 ; a3 = colours, they move on by a
+3c622.1 ; word every second frame
+3c636 ; 1 word * 4 lines
+3c636.1 ; 31 columns
+3c636.2 ; move the waves
+3c652.2 ; wave from the left to the right
+3c652.3 ; and one that changes the shape
+3c668 .column code
+3c668 ; top of the column
+3c668.3 ; first wave: backwards
+3c668.4 ; value for the entire column
+3c67c.1 ; second wave: forwards
+rept 3c688 1
+3c8e0.2 ; distort the next column
+3c8e0.4 ; next MOVE
+3c8f0 .count code
+3c8fc - zero
+3c8fe WaveAdd1 w
+3c900 WaveAdd2 w 4 | only the first one is used
+3c908 WavePos w 2
+3c90c ColourPos zero | counts the frames, too
+3c90e - w
+3c910 ColourPtr p | current colour table
+3c914 WavePtrs p
+3c91c Lists1 p | copper lists: visible,
+3c920 Lists2 p | hidden
+3c924 Wave w 8 | 512 steps, and the start of it again
+# Fade 15 colours from black in 15 steps.  This one needs no DIVS: the steps of all the 16
+# brightnesses are in a table.   a0 = colours, a1 = destination
+3d124 MakeSpriteFade code
+3d12e .colour code
+3d12e ; red
+3d142 .red code
+3d142.3 ; next palette
+3d142.5 ; green
+3d164 .green code
+3d164.5 ; blue
+3d184 .blue code
+3d19e FadeTable w 15 | 16 brightnesses, 15 steps
+# One frame of the square: two planes, the second one with only the edge.
+3d37e DrawSquare code
+3d37e.1 ; swap the screens
+3d396 ; the other list is one word off
+3d3b4.2 ; second plane: + 280 lines
+3d3e4 .wait code
+3d402 ; both planes
+3e132 Points w 3
+3e14a PointPairs w 2 | lines as pairs of points: not used
+3e15e LineTable w 8 | offsets of the lines
+# Plasma: a two-plane picture with nothing but the white frame in it.
+3e38e CL_Plasma cop
+3e410 CL_Back1 cop
+3e414 CL_Back2 cop
+3e41c CL_SpriteFirst cop
+3e420 CL_SpriteColours cop
+3e468 CL_Back3 cop
+3e46c CL_ListHi cop
+3e470 CL_ListLo cop
+3e484 CL_Back4 cop
+# The two lists with the plasma.  Each of the 240 lines has a WAIT, 31 MOVEs to COLOR00, one more
+# for the background on the right, and a WAIT for the end of the line.  Every other line
+# begins 4 pixels later, and in the second list it is the other way round.  As the two lists
+# alternate, the hard edges of the blocks disappear.
+3e49a CL_List1 asm
+>line\tset\t$30
+>pos\tset\t$45
+>\trept\t239
+>\tdc.w\t(line&$ff)<<8|pos,$fffe
+>\tdcb.l\t31,COLOR00<<16
+>\tdc.w\tCOLOR00,$0244,(line&$ff)<<8|$e1,$fffe
+>line\tset\tline+1
+>pos\tset\tpos^2
+>\tendr
+>\tdc.w\t$1f47,$fffe
+>\tdcb.l\t31,COLOR00<<16
+>\tdc.w\tCOLOR00,$0244,$1fe1,$fffe
+4641a - cop
+46426 CL_List2 asm
+>line\tset\t$30
+>pos\tset\t$47
+>\trept\t239
+>\tdc.w\t(line&$ff)<<8|pos,$fffe
+>\tdcb.l\t31,COLOR00<<16
+>\tdc.w\tCOLOR00,$0244,(line&$ff)<<8|$e1,$fffe
+>line\tset\tline+1
+>pos\tset\tpos^2
+>\tendr
+>\tdc.w\t$1f45,$fffe
+>\tdcb.l\t31,COLOR00<<16
+>\tdc.w\tCOLOR00,$0244,$1fe1,$fffe
+4e3a6 - cop
+4e3b2 CL_Square cop
+4e42c CL_Back5 cop
+4e430 CL_Plane1Hi cop
+4e434 CL_Plane1Lo cop
+4e438 CL_Plane2Hi cop
+4e43c CL_Plane2Lo cop
+4e456 CL_Leave cop
+4e4cc CL_LeaveSprites cop
+4e510 CL_Back6 cop
+4e514 CL_Leave1Hi cop
+4e518 CL_Leave1Lo cop
+4e51c CL_Leave2Hi cop
+4e520 CL_Leave2Lo cop
+4e53a NoSprite zero
+# The logo: 8 sprites, attached in pairs, 64 * 216 pixels.
+4e53e LogoSprites bin data/plasma_logo_sprites.bin
+# The white frame of the plasma: one line in two planes, repeated all the time.
+5007e FrameLine w 8
+500c2 Unused1 bin data/plasma_unused.bin | what is left of something with a white stripe
+# 16 tables of 1621 colours each, from shades of grey to full colour.
+51282 ColourTables bin data/plasma_colours.bin
+5d078 LastColours bin data/plasma_colours16.bin
+# Screen of the square: the first plane is all set.
+5dd22 ScreenA bin data/plasma_screen.bin
